@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+  xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>David Kalu — Recent writing</title>
+    <link>https://davidkalu.com/</link>
+    <description>Notes on technology, creativity, and the things that make a life.</description>
+    <language>en</language>
+    <atom:link href="https://davidkalu.com/feed.xml" rel="self" type="application/rss+xml" />
+    <image>
+      <url>https://davidkalu.com/favicon.png</url>
+      <title>David Kalu</title>
+      <link>https://davidkalu.com/</link>
+    </image>
+    <item>
+      <title>How to Discover Your Talent (According to a Random Spotlight Video)</title>
+      <link>https://davidkalu.com/posts/how-to-discover-your-talent.html</link>
+      <guid isPermaLink="true">https://davidkalu.com/posts/how-to-discover-your-talent.html</guid>
+      <description><![CDATA[A Spotlight video, Mortal Kombat muscle memory, a Bungo Stray Dogs detective, and the question of what our talents are worth.]]></description>
+      <pubDate>Sun, 18 Oct 2026 00:00:00 +0100</pubDate>
+    </item>
+    <item>
+      <title>The Price of Getting There</title>
+      <link>https://davidkalu.com/posts/the-price-of-getting-there.html</link>
+      <guid isPermaLink="true">https://davidkalu.com/posts/the-price-of-getting-there.html</guid>
+      <description><![CDATA[A late-night thought about delivery fees, the cost of a loaf of bread, and what a chess queen is really worth.]]></description>
+      <pubDate>Sun, 18 Oct 2026 00:00:00 +0100</pubDate>
+    </item>
+    <item>
+      <title>The Social Dilemma and the Notification That Got Him Back</title>
+      <link>https://davidkalu.com/posts/the-social-dilemma.html</link>
+      <guid isPermaLink="true">https://davidkalu.com/posts/the-social-dilemma.html</guid>
+      <description><![CDATA[A school film, a cracked phone, and the notification Ben couldn’t ignore.]]></description>
+      <pubDate>Mon, 19 Oct 2026 00:00:00 +0100</pubDate>
+    </item>
+  </channel>
+</rss>
