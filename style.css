@@ -126,3 +126,5 @@
 .reward-note>p:not(.eyebrow){font-size:.83rem;line-height:1.75;color:var(--muted);margin:0}
 @media(max-width:760px){.social-poll,.film-reveal{padding:21px 18px;margin:28px 0 34px}.social-poll h2,.film-reveal h2{font-size:1.38rem}.reward-note{padding:30px 22px 24px}.reward-note h2{font-size:1.55rem}}
 @media(prefers-reduced-motion:reduce){.social-poll-options button,.film-reveal-start,.reward-star{transition:none}}
+
+.subscribe-panel{margin:68px auto 0}.subscribe-panel .text-link{margin-top:2px}@media(max-width:760px){.subscribe-panel{margin-top:50px}}
