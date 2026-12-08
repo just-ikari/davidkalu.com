@@ -164,3 +164,20 @@
 .post-like-heart{font:1.2rem/1 var(--sans);color:var(--accent)}
 .post-like-count{margin:0;color:var(--muted);font: .62rem var(--mono);letter-spacing:.03em}
 @media(max-width:600px){.post-reaction{margin-top:27px}}
+
+
+/* The site's one deliberately pinned note */
+.pinned-note-card{position:relative;isolation:isolate;margin:0 0 28px;border:1px solid var(--line);background:var(--card);transition:transform .24s ease,border-color .24s ease}
+.pinned-note-card::before{content:"";position:absolute;z-index:-1;inset:-2px;background:var(--accent);filter:blur(22px);opacity:0;transition:opacity .28s ease}
+.pinned-note-card:hover,.pinned-note-card:focus-within{transform:translateY(-2px);border-color:var(--accent)}
+.pinned-note-card:hover::before,.pinned-note-card:focus-within::before{opacity:.17}
+.pinned-note-link{display:grid;gap:11px;padding:23px 26px;color:var(--ink);text-decoration:none}
+.pinned-note-label{color:var(--accent);font:500 .58rem var(--mono);letter-spacing:.12em}
+.pinned-note-title{font:500 clamp(1.35rem,2.4vw,1.8rem)/1.2 var(--serif);letter-spacing:-.025em}
+.pinned-note-description{max-width:560px;color:var(--muted);font-size:.81rem;line-height:1.65}
+.pinned-note-action{justify-self:start;color:var(--ink);font-size:.69rem;border-bottom:1px solid var(--line);padding-bottom:5px}
+.pinned-note-action span{color:var(--accent);margin-left:10px}
+.pinned-note-link:focus-visible{outline:2px solid var(--accent);outline-offset:-4px}
+@media(hover:none){.pinned-note-card::before{opacity:.1}}
+@media(max-width:760px){.pinned-note-link{padding:20px}.pinned-note-card{margin-bottom:23px}}
+@media(prefers-reduced-motion:reduce){.pinned-note-card,.pinned-note-card::before{transition:none}}
