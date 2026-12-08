@@ -153,3 +153,14 @@
 .comment-status{min-height:1.2em;margin:0;font-size:.78rem;color:var(--accent)}
 .comment-note{font-size:.68rem;margin:0}
 @media(max-width:600px){.comments-section{margin-top:42px;padding-top:26px}.comment-form{padding:16px}.comment-card header{align-items:flex-start;flex-direction:column;gap:4px}}
+
+/* Lightweight reader likes */
+.post-reaction{display:flex;align-items:center;gap:12px;margin:34px 0 22px;padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.post-like-button{display:inline-flex;align-items:center;gap:9px;min-height:42px;padding:9px 13px;border:1px solid var(--line);border-radius:2px;background:var(--surface);color:var(--ink);font:500 .78rem var(--sans);cursor:pointer;transition:background .18s ease,border-color .18s ease,transform .18s ease}
+.post-like-button:hover:not(:disabled){border-color:var(--accent);transform:translateY(-1px)}
+.post-like-button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.post-like-button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.post-like-button:disabled{cursor:default}
+.post-like-heart{font:1.2rem/1 var(--sans);color:var(--accent)}
+.post-like-count{margin:0;color:var(--muted);font: .62rem var(--mono);letter-spacing:.03em}
+@media(max-width:600px){.post-reaction{margin-top:27px}}

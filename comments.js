@@ -51,7 +51,7 @@
       if (!comments.length) {
         const empty = document.createElement("p");
         empty.className = "comments-empty";
-        empty.textContent = "No comments yet. You could be the first (after approval, of course).";
+        empty.textContent = "No comments yet. You could be the first.";
         list.append(empty);
         return;
       }
@@ -139,5 +139,90 @@
     });
 
     loadComments();
+  });
+
+  const voterKey = "davidkalu:like-voter-id";
+  function makeVoterId() {
+    try {
+      let id = localStorage.getItem(voterKey);
+      if (!id) {
+        id = typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+              const random = Math.random() * 16 | 0;
+              return (char === "x" ? random : (random & 3 | 8)).toString(16);
+            });
+        localStorage.setItem(voterKey, id);
+      }
+      return id;
+    } catch {
+      return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+        const random = Math.random() * 16 | 0;
+        return (char === "x" ? random : (random & 3 | 8)).toString(16);
+      });
+    }
+  }
+  const voterId = makeVoterId();
+
+  document.querySelectorAll("[data-post-like]").forEach((section) => {
+    const slug = section.dataset.postSlug;
+    const button = section.querySelector(".post-like-button");
+    const label = section.querySelector("[data-like-label]");
+    const countLabel = section.querySelector("[data-like-count]");
+    const likedKey = "davidkalu:liked:" + slug;
+    const wasLiked = () => { try { return localStorage.getItem(likedKey) === "1"; } catch { return false; } };
+    const setLiked = () => {
+      try { localStorage.setItem(likedKey, "1"); } catch {}
+      button.setAttribute("aria-pressed", "true");
+      button.disabled = true;
+      label.textContent = "You liked this post";
+      section.querySelector(".post-like-heart").textContent = "♥";
+    };
+
+    if (wasLiked()) setLiked();
+
+    async function loadLikeCount() {
+      try {
+        const url = new URL(projectUrl + "/rest/v1/post_likes");
+        url.searchParams.set("select", "id");
+        url.searchParams.set("post_slug", "eq." + slug);
+        const response = await fetch(url, {
+          headers: { ...headers, Prefer: "count=exact", Range: "0-0" }
+        });
+        if (!response.ok) throw new Error("Count unavailable");
+        const range = response.headers.get("Content-Range") || "";
+        if (!range.includes("/")) throw new Error("Count unavailable");
+        const total = Number(range.split("/").pop());
+        if (!Number.isFinite(total)) throw new Error("Count unavailable");
+        countLabel.textContent = total + (total === 1 ? " like" : " likes");
+      } catch {
+        countLabel.textContent = "Likes unavailable";
+      }
+    }
+
+    button.addEventListener("click", async () => {
+      if (wasLiked()) { setLiked(); return; }
+      button.disabled = true;
+      label.textContent = "Adding your like…";
+      try {
+        const response = await fetch(projectUrl + "/rest/v1/post_likes", {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json", Prefer: "return=minimal" },
+          body: JSON.stringify({ post_slug: slug, voter_id: voterId })
+        });
+        if (response.ok || response.status === 409) {
+          setLiked();
+          await loadLikeCount();
+        } else {
+          throw new Error("Like could not be saved");
+        }
+      } catch {
+        button.disabled = false;
+        label.textContent = "Like this post";
+        countLabel.textContent = "Couldn’t save your like. Try again.";
+      }
+    });
+
+    loadLikeCount();
   });
 })();
