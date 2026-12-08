@@ -20,18 +20,18 @@
     identity.innerHTML = `
       <label class="comment-field">How should your name appear?
         <select name="identityMode">
-          ${savedName ? '<option value="saved">Use saved username: ' + escapeHtml(savedName) + '</option>' : ''}
-          <option value="new">${savedName ? "Use a different username" : "Use a username"}</option>
+          ${savedName ? '<option value="saved">Use saved name: ' + escapeHtml(savedName) + '</option>' : ''}
+          <option value="new">${savedName ? "Use a different name" : "Use a name"}</option>
           <option value="anonymous">Comment anonymously</option>
         </select>
       </label>
-      <label class="comment-field" data-new-name-field>${savedName ? "New username" : "Username"}
+      <label class="comment-field" data-new-name-field>${savedName ? "New name" : "Display name"}
         <input name="username" maxlength="32" autocomplete="nickname" placeholder="Choose a display name" ${savedName ? "" : "required"} />
       </label>`;
 
     const modeSelect = identity.querySelector('[name="identityMode"]');
     const nameField = identity.querySelector("[data-new-name-field]");
-    const nameInput = identity.querySelector('[name="username']");
+    const nameInput = identity.querySelector('[name="username"]');
     if (savedName && modeSelect.value === "saved") nameField.hidden = true;
     modeSelect.addEventListener("change", () => {
       const showName = modeSelect.value === "new";
@@ -80,16 +80,20 @@
     }
 
     async function loadComments() {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
       try {
         const url = new URL(projectUrl + "/rest/v1/post_comments");
         url.searchParams.set("select", "id,author_name,country,body,created_at");
         url.searchParams.set("post_slug", "eq." + slug);
         url.searchParams.set("order", "created_at.asc");
-        const response = await fetch(url, { headers });
+        const response = await fetch(url, { headers, signal: controller.signal });
         if (!response.ok) throw new Error("Could not load comments");
         renderComments(await response.json());
       } catch {
         list.textContent = "Comments are unavailable right now. Please try again later.";
+      } finally {
+        clearTimeout(timeout);
       }
     }
 
@@ -120,7 +124,7 @@
           try { localStorage.setItem(savedNameKey, displayName); } catch {}
           if (!savedName) {
             savedName = displayName;
-            const savedOption = new Option("Use saved username: " + savedName, "saved", true, true);
+            const savedOption = new Option("Use saved name: " + savedName, "saved", true, true);
             modeSelect.add(savedOption, 0);
           }
         }
