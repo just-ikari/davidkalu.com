@@ -84,7 +84,6 @@
         const url = new URL(projectUrl + "/rest/v1/post_comments");
         url.searchParams.set("select", "id,author_name,country,body,created_at");
         url.searchParams.set("post_slug", "eq." + slug);
-        url.searchParams.set("approved", "eq.true");
         url.searchParams.set("order", "created_at.asc");
         const response = await fetch(url, { headers });
         if (!response.ok) throw new Error("Could not load comments");
@@ -129,12 +128,13 @@
         modeSelect.value = savedName ? "saved" : "new";
         nameField.hidden = Boolean(savedName);
         nameInput.required = !savedName;
-        status.textContent = "Thanks — your comment is waiting for approval.";
+        await loadComments();
+        status.textContent = "Your comment is live now. Thanks for joining in.";
       } catch {
         status.textContent = "That comment didn’t go through. Please try again in a moment.";
       } finally {
         button.disabled = false;
-        button.innerHTML = 'Send for review <span aria-hidden="true">↗</span>';
+        button.innerHTML = 'Post comment <span aria-hidden="true">↗</span>';
       }
     });
 
