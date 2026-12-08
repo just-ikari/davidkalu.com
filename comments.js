@@ -1,0 +1,143 @@
+(() => {
+  "use strict";
+
+  const projectUrl = "https://cbaowfvrlglvfxbiqnuw.supabase.co";
+  const publishableKey = "sb_publishable_k7ASAVelyAQ16Wn5t9ysTw_mUeM4D7h";
+  const savedNameKey = "davidkalu:comment-name";
+  const headers = {
+    apikey: publishableKey,
+    Authorization: "Bearer " + publishableKey
+  };
+
+  document.querySelectorAll("[data-comment-section]").forEach((section) => {
+    const slug = section.dataset.postSlug;
+    const list = section.querySelector("[data-comments-list]");
+    const form = section.querySelector("[data-comment-form]");
+    const identity = section.querySelector("[data-comment-identity]");
+    const status = section.querySelector("[data-comment-status]");
+    let savedName = (() => { try { return localStorage.getItem(savedNameKey) || ""; } catch { return ""; } })();
+
+    identity.innerHTML = `
+      <label class="comment-field">How should your name appear?
+        <select name="identityMode">
+          ${savedName ? '<option value="saved">Use saved username: ' + escapeHtml(savedName) + '</option>' : ''}
+          <option value="new">${savedName ? "Use a different username" : "Use a username"}</option>
+          <option value="anonymous">Comment anonymously</option>
+        </select>
+      </label>
+      <label class="comment-field" data-new-name-field>${savedName ? "New username" : "Username"}
+        <input name="username" maxlength="32" autocomplete="nickname" placeholder="Choose a display name" ${savedName ? "" : "required"} />
+      </label>`;
+
+    const modeSelect = identity.querySelector('[name="identityMode"]');
+    const nameField = identity.querySelector("[data-new-name-field]");
+    const nameInput = identity.querySelector('[name="username']");
+    if (savedName && modeSelect.value === "saved") nameField.hidden = true;
+    modeSelect.addEventListener("change", () => {
+      const showName = modeSelect.value === "new";
+      nameField.hidden = !showName;
+      nameInput.required = showName;
+      if (showName) nameInput.focus();
+    });
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[char]);
+    }
+
+    function renderComments(comments) {
+      list.replaceChildren();
+      if (!comments.length) {
+        const empty = document.createElement("p");
+        empty.className = "comments-empty";
+        empty.textContent = "No comments yet. You could be the first (after approval, of course).";
+        list.append(empty);
+        return;
+      }
+      comments.forEach((comment) => {
+        const card = document.createElement("article");
+        card.className = "comment-card";
+        const header = document.createElement("header");
+        const byline = document.createElement("div");
+        const author = document.createElement("span");
+        author.className = "comment-author";
+        author.textContent = comment.author_name;
+        const country = document.createElement("span");
+        country.className = "comment-country";
+        country.textContent = " · " + comment.country;
+        byline.append(author, country);
+        const time = document.createElement("time");
+        time.className = "comment-time";
+        time.dateTime = comment.created_at;
+        time.textContent = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(comment.created_at));
+        header.append(byline, time);
+        const body = document.createElement("p");
+        body.textContent = comment.body;
+        card.append(header, body);
+        list.append(card);
+      });
+    }
+
+    async function loadComments() {
+      try {
+        const url = new URL(projectUrl + "/rest/v1/post_comments");
+        url.searchParams.set("select", "id,author_name,country,body,created_at");
+        url.searchParams.set("post_slug", "eq." + slug);
+        url.searchParams.set("approved", "eq.true");
+        url.searchParams.set("order", "created_at.asc");
+        const response = await fetch(url, { headers });
+        if (!response.ok) throw new Error("Could not load comments");
+        renderComments(await response.json());
+      } catch {
+        list.textContent = "Comments are unavailable right now. Please try again later.";
+      }
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      status.textContent = "";
+      const data = new FormData(form);
+      const mode = data.get("identityMode");
+      const displayName = mode === "anonymous" ? "Anonymous" : mode === "saved" ? savedName : String(data.get("username") || "").trim();
+      const country = String(data.get("country") || "").trim();
+      const body = String(data.get("body") || "").trim();
+      if (!displayName || !country || !body) {
+        status.textContent = "Please add your country and comment, then choose a name option.";
+        return;
+      }
+
+      const button = form.querySelector('button[type="submit"]');
+      button.disabled = true;
+      button.textContent = "Sending…";
+      try {
+        const response = await fetch(projectUrl + "/rest/v1/post_comments", {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json", Prefer: "return=minimal" },
+          body: JSON.stringify({ post_slug: slug, author_name: displayName, country, body })
+        });
+        if (!response.ok) throw new Error("Comment could not be submitted");
+        if (mode === "new") {
+          try { localStorage.setItem(savedNameKey, displayName); } catch {}
+          if (!savedName) {
+            savedName = displayName;
+            const savedOption = new Option("Use saved username: " + savedName, "saved", true, true);
+            modeSelect.add(savedOption, 0);
+          }
+        }
+        form.reset();
+        modeSelect.value = savedName ? "saved" : "new";
+        nameField.hidden = Boolean(savedName);
+        nameInput.required = !savedName;
+        status.textContent = "Thanks — your comment is waiting for approval.";
+      } catch {
+        status.textContent = "That comment didn’t go through. Please try again in a moment.";
+      } finally {
+        button.disabled = false;
+        button.innerHTML = 'Send for review <span aria-hidden="true">↗</span>';
+      }
+    });
+
+    loadComments();
+  });
+})();

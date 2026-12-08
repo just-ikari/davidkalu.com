@@ -128,3 +128,28 @@
 @media(prefers-reduced-motion:reduce){.social-poll-options button,.film-reveal-start,.reward-star{transition:none}}
 
 .subscribe-panel{margin:68px auto 0}.subscribe-panel .text-link{margin-top:2px}@media(max-width:760px){.subscribe-panel{margin-top:50px}}
+
+/* Reader comments */
+.comments-section{margin:56px auto 30px;padding:34px 0 0;border-top:1px solid var(--line);color:var(--body-copy)}
+.comments-section>.eyebrow{margin-bottom:12px}
+.comments-section h2{font:500 clamp(1.7rem,4vw,2.15rem)/1.2 var(--serif);letter-spacing:-.025em;color:var(--ink);margin:0 0 10px}
+.comments-intro,.comment-note{font-size:.82rem;line-height:1.65;color:var(--muted);max-width:620px}
+.comments-list{display:grid;gap:14px;margin:25px 0}
+.comments-loading,.comments-empty{font-size:.84rem;color:var(--muted);margin:0}
+.comment-card{padding:16px 18px;background:var(--surface);border:1px solid var(--line)}
+.comment-card header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:9px}
+.comment-author{font-size:.84rem;font-weight:600;color:var(--ink)}
+.comment-country,.comment-time{font: .59rem var(--mono);letter-spacing:.04em;color:var(--muted)}
+.comment-card p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.84rem;line-height:1.7;margin:0;color:var(--body-copy)}
+.comment-form{display:grid;gap:16px;margin-top:22px;padding:22px;background:var(--surface);border:1px solid var(--line)}
+.comment-field{display:grid;gap:7px;font-size:.76rem;color:var(--ink)}
+.comment-identity{display:grid;gap:12px}
+.comment-field input,.comment-field textarea,.comment-identity select,.comment-identity input{width:100%;font:inherit;font-size:.84rem;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:2px;padding:12px 13px}
+.comment-field textarea{resize:vertical;min-height:110px;line-height:1.55}
+.comment-field input:focus,.comment-field textarea:focus,.comment-identity select:focus,.comment-identity input:focus{outline:2px solid var(--accent);outline-offset:2px}
+.comment-submit{justify-self:start;border:1px solid var(--ink);background:var(--ink);color:var(--paper);padding:12px 16px;font:500 .78rem var(--sans);cursor:pointer}
+.comment-submit span{color:var(--accent);margin-left:8px}
+.comment-submit:disabled{opacity:.62;cursor:wait}
+.comment-status{min-height:1.2em;margin:0;font-size:.78rem;color:var(--accent)}
+.comment-note{font-size:.68rem;margin:0}
+@media(max-width:600px){.comments-section{margin-top:42px;padding-top:26px}.comment-form{padding:16px}.comment-card header{align-items:flex-start;flex-direction:column;gap:4px}}
