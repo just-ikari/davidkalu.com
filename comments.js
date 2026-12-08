@@ -46,7 +46,101 @@
       })[char]);
     }
 
-    function renderComments(comments) {
+    const parentInput = document.createElement("input");
+    parentInput.type = "hidden";
+    parentInput.name = "parent_comment_id";
+    const replyContext = document.createElement("div");
+    replyContext.className = "comment-reply-context";
+    replyContext.hidden = true;
+    const replyLabel = document.createElement("span");
+    const cancelReply = document.createElement("button");
+    cancelReply.type = "button";
+    cancelReply.className = "comment-reply-cancel";
+    cancelReply.textContent = "Cancel reply";
+    replyContext.append(replyLabel, cancelReply);
+    form.insertBefore(parentInput, form.firstChild);
+    form.insertBefore(replyContext, identity);
+    const commentVoterKey = "davidkalu:like-voter-id";
+    function currentVoterId() {
+      try {
+        let id = localStorage.getItem(commentVoterKey);
+        if (!id) {
+          id = typeof crypto !== "undefined" && crypto.randomUUID
+            ? crypto.randomUUID()
+            : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+                const random = Math.random() * 16 | 0;
+                return (char === "x" ? random : (random & 3 | 8)).toString(16);
+              });
+          localStorage.setItem(commentVoterKey, id);
+        }
+        return id;
+      } catch {
+        return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+          const random = Math.random() * 16 | 0;
+          return (char === "x" ? random : (random & 3 | 8)).toString(16);
+        });
+      }
+    }
+    const commentVoterId = currentVoterId();
+
+    cancelReply.addEventListener("click", () => {
+      parentInput.value = "";
+      replyContext.hidden = true;
+      form.querySelector('[name="body"]').focus();
+    });
+
+    function setReplyTarget(comment) {
+      parentInput.value = comment.id;
+      replyLabel.textContent = "Replying to " + comment.author_name;
+      replyContext.hidden = false;
+      form.querySelector('[name="body"]').focus();
+    }
+
+    async function loadCommentLikeCounts(comments, signal) {
+      const counts = new Map();
+      if (!comments.length) return counts;
+      try {
+        const url = new URL(projectUrl + "/rest/v1/comment_likes");
+        url.searchParams.set("select", "comment_id");
+        url.searchParams.set("comment_id", "in.(" + comments.map((comment) => comment.id).join(",") + ")");
+        const response = await fetch(url, { headers, signal });
+        if (!response.ok) throw new Error("Could not load comment likes");
+        (await response.json()).forEach((like) => counts.set(like.comment_id, (counts.get(like.comment_id) || 0) + 1));
+      } catch {}
+      return counts;
+    }
+
+    async function likeComment(comment, button, countLabel) {
+      if (button.disabled) return;
+      const likedKey = "davidkalu:liked-comment:" + comment.id;
+      try {
+        if (localStorage.getItem(likedKey) === "1") {
+          button.setAttribute("aria-pressed", "true");
+          button.disabled = true;
+          button.querySelector(".comment-like-label").textContent = "Liked";
+          return;
+        }
+      } catch {}
+      button.disabled = true;
+      try {
+        const response = await fetch(projectUrl + "/rest/v1/comment_likes", {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json", Prefer: "return=minimal" },
+          body: JSON.stringify({ comment_id: comment.id, voter_id: commentVoterId })
+        });
+        if (!response.ok && response.status !== 409) throw new Error("Could not like comment");
+        try { localStorage.setItem(likedKey, "1"); } catch {}
+        button.setAttribute("aria-pressed", "true");
+        button.querySelector(".comment-like-label").textContent = "Liked";
+        countLabel.textContent = String(Number(countLabel.dataset.count || 0) + (response.status === 409 ? 0 : 1));
+        countLabel.dataset.count = countLabel.textContent;
+      } catch {
+        button.disabled = false;
+        button.querySelector(".comment-like-label").textContent = "Like";
+      }
+    }
+
+    function renderComments(comments, likeCounts) {
       list.replaceChildren();
       if (!comments.length) {
         const empty = document.createElement("p");
@@ -55,7 +149,14 @@
         list.append(empty);
         return;
       }
-      comments.forEach((comment) => {
+      const byId = new Map(comments.map((comment) => [comment.id, { ...comment, replies: [] }]));
+      const roots = [];
+      byId.forEach((comment) => {
+        const parent = comment.parent_comment_id && byId.get(comment.parent_comment_id);
+        (parent ? parent.replies : roots).push(comment);
+      });
+
+      function makeCard(comment) {
         const card = document.createElement("article");
         card.className = "comment-card";
         const header = document.createElement("header");
@@ -74,9 +175,53 @@
         header.append(byline, time);
         const body = document.createElement("p");
         body.textContent = comment.body;
-        card.append(header, body);
-        list.append(card);
-      });
+
+        const actions = document.createElement("div");
+        actions.className = "comment-actions";
+        const likeButton = document.createElement("button");
+        likeButton.type = "button";
+        likeButton.className = "comment-like-button";
+        likeButton.setAttribute("aria-pressed", "false");
+        likeButton.setAttribute("aria-label", "Like comment by " + comment.author_name);
+        const heart = document.createElement("span");
+        heart.setAttribute("aria-hidden", "true");
+        heart.textContent = "♡";
+        const likeText = document.createElement("span");
+        likeText.className = "comment-like-label";
+        likeText.textContent = "Like";
+        const count = document.createElement("span");
+        count.className = "comment-like-count";
+        count.dataset.count = String(likeCounts.get(comment.id) || 0);
+        count.textContent = count.dataset.count;
+        likeButton.append(heart, likeText, count);
+        const likedKey = "davidkalu:liked-comment:" + comment.id;
+        try {
+          if (localStorage.getItem(likedKey) === "1") {
+            likeButton.disabled = true;
+            likeButton.setAttribute("aria-pressed", "true");
+            heart.textContent = "♥";
+            likeText.textContent = "Liked";
+          }
+        } catch {}
+        likeButton.addEventListener("click", () => likeComment(comment, likeButton, count));
+
+        const replyButton = document.createElement("button");
+        replyButton.type = "button";
+        replyButton.className = "comment-reply-button";
+        replyButton.textContent = "Reply";
+        replyButton.addEventListener("click", () => setReplyTarget(comment));
+        actions.append(likeButton, replyButton);
+        card.append(header, body, actions);
+
+        if (comment.replies.length) {
+          const replyList = document.createElement("div");
+          replyList.className = "comment-replies";
+          comment.replies.forEach((reply) => replyList.append(makeCard(reply)));
+          card.append(replyList);
+        }
+        return card;
+      }
+      roots.forEach((comment) => list.append(makeCard(comment)));
     }
 
     async function loadComments() {
@@ -84,12 +229,13 @@
       const timeout = setTimeout(() => controller.abort(), 10000);
       try {
         const url = new URL(projectUrl + "/rest/v1/post_comments");
-        url.searchParams.set("select", "id,author_name,country,body,created_at");
+        url.searchParams.set("select", "id,post_slug,parent_comment_id,author_name,country,body,created_at");
         url.searchParams.set("post_slug", "eq." + slug);
         url.searchParams.set("order", "created_at.asc");
         const response = await fetch(url, { headers, signal: controller.signal });
         if (!response.ok) throw new Error("Could not load comments");
-        renderComments(await response.json());
+        const comments = await response.json();
+        renderComments(comments, await loadCommentLikeCounts(comments, controller.signal));
       } catch {
         list.textContent = "Comments are unavailable right now. Please try again later.";
       } finally {
@@ -117,7 +263,7 @@
         const response = await fetch(projectUrl + "/rest/v1/post_comments", {
           method: "POST",
           headers: { ...headers, "Content-Type": "application/json", Prefer: "return=minimal" },
-          body: JSON.stringify({ post_slug: slug, author_name: displayName, country, body })
+          body: JSON.stringify({ post_slug: slug, parent_comment_id: parentInput.value || null, author_name: displayName, country, body })
         });
         if (!response.ok) throw new Error("Comment could not be submitted");
         if (mode === "new") {
@@ -128,12 +274,15 @@
             modeSelect.add(savedOption, 0);
           }
         }
+        const wasReply = Boolean(parentInput.value);
         form.reset();
+        parentInput.value = "";
+        replyContext.hidden = true;
         modeSelect.value = savedName ? "saved" : "new";
         nameField.hidden = Boolean(savedName);
         nameInput.required = !savedName;
         await loadComments();
-        status.textContent = "Your comment is live now. Thanks for joining in.";
+        status.textContent = wasReply ? "Your reply is live. Thanks for joining in." : "Your comment is live now. Thanks for joining in.";
       } catch {
         status.textContent = "That comment didn’t go through. Please try again in a moment.";
       } finally {
