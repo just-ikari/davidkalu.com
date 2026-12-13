@@ -133,7 +133,13 @@ if (!prefersReducedMotion && "IntersectionObserver" in window) {
 
 function startDualShockFrenzy() {
   const cycle = ["triangle", "circle", "cross", "square"];
-  const glyphs = { triangle: "△", circle: "○", cross: "×", square: "□" };
+  // Drawn shapes, so all four share one size and one line weight.
+  const glyphs = {
+    triangle: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.6 20.6 18.6H3.4Z"/></svg>',
+    circle: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.6"/></svg>',
+    cross: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.4 4.4 19.6 19.6M19.6 4.4 4.4 19.6"/></svg>',
+    square: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4.6" y="4.6" width="14.8" height="14.8" rx=".8"/></svg>'
+  };
   const names = { triangle: "triangle", circle: "circle", cross: "cross", square: "square" };
   const combinationResults = {
     "circle|circle": "cross", "cross|cross": "square", "square|square": "triangle", "triangle|triangle": "circle",
@@ -239,7 +245,7 @@ function startDualShockFrenzy() {
   function updateShape(piece, shape) {
     piece.shape = shape;
     piece.el.dataset.shape = shape;
-    piece.el.textContent = glyphs[shape];
+    piece.el.innerHTML = glyphs[shape];
     piece.el.setAttribute("aria-label", `Catch the floating ${names[shape]}`);
     piece.el.classList.remove("fusion-flash");
     void piece.el.offsetWidth;
@@ -450,7 +456,7 @@ function startDualShockFrenzy() {
     element.type = "button";
     element.className = "frenzy-symbol";
     element.dataset.shape = shape;
-    element.textContent = glyphs[shape];
+    element.innerHTML = glyphs[shape];
     element.setAttribute("aria-label", `Catch the floating ${names[shape]}`);
     const piece = {
       el: element,

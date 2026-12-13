@@ -205,3 +205,6 @@
 .newsletter-dialog-close{position:absolute;top:11px;right:15px;width:34px;height:34px;border:0;background:transparent;color:var(--muted);font:1.55rem/1 var(--sans);cursor:pointer}
 .newsletter-dialog-close:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @media(max-width:760px){.newsletter-dialog{padding:31px 22px 24px}.newsletter-dialog h2{font-size:1.65rem}}
+/* DualShock Frenzy: drawn symbols with one size, one line weight and one opacity */
+.frenzy-symbol svg{display:block;width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+@media(max-width:760px){.frenzy-symbol svg{width:26px;height:26px}}
