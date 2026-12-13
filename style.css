@@ -193,3 +193,15 @@
 .comment-reply-context{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;background:var(--paper);border-left:2px solid var(--accent);font-size:.76rem;color:var(--muted)}
 .comment-reply-context[hidden]{display:none}
 @media(max-width:600px){.comment-replies{margin-left:8px;padding-left:9px}}
+
+/* End-of-article subscribe pop-up (holds the SendRSS sign-up box) */
+.reader-callout .sendrss-inline-signup{margin-top:16px}
+.newsletter-dialog{position:fixed;width:min(480px,calc(100vw - 28px));max-width:none;max-height:min(90dvh,640px);overflow:auto;margin:auto;padding:34px 32px 30px;border:1px solid var(--line);background:var(--paper);color:var(--ink);box-shadow:0 24px 80px rgba(20,18,15,.28)}
+.newsletter-dialog::backdrop{background:rgba(24,22,19,.52);backdrop-filter:blur(3px)}
+.newsletter-dialog .eyebrow{margin-bottom:12px;color:var(--accent)}
+.newsletter-dialog h2{font:500 1.9rem/1.2 var(--serif);letter-spacing:-.03em;margin:0 0 12px;color:var(--ink)}
+.newsletter-dialog>p:not(.eyebrow){max-width:500px;margin:0 0 22px;color:var(--muted);font-size:.84rem;line-height:1.75}
+.newsletter-dialog-signup{min-height:120px}
+.newsletter-dialog-close{position:absolute;top:11px;right:15px;width:34px;height:34px;border:0;background:transparent;color:var(--muted);font:1.55rem/1 var(--sans);cursor:pointer}
+.newsletter-dialog-close:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:760px){.newsletter-dialog{padding:31px 22px 24px}.newsletter-dialog h2{font-size:1.65rem}}

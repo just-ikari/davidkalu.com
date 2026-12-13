@@ -624,3 +624,49 @@ function initSocialDilemmaInteractions() {
 }
 
 initSocialDilemmaInteractions();
+
+function initNewsletterEndPrompt() {
+  const article = document.querySelector(".article-body");
+  const endLink = article?.querySelector(".article-back");
+  if (!endLink || !("IntersectionObserver" in window)) return;
+
+  let alreadyShown = false;
+  try { alreadyShown = sessionStorage.getItem("davidkalu:newsletter-end-prompt") === "shown"; } catch {}
+  if (alreadyShown) return;
+
+  const dialog = document.createElement("dialog");
+  dialog.className = "newsletter-dialog";
+  dialog.setAttribute("aria-labelledby", "newsletter-dialog-title");
+  dialog.setAttribute("aria-describedby", "newsletter-dialog-copy");
+  dialog.innerHTML = `
+    <button class="newsletter-dialog-close" type="button" aria-label="Close subscription prompt">×</button>
+    <p class="eyebrow">BEFORE YOU GO</p>
+    <h2 id="newsletter-dialog-title">Made it to the end?</h2>
+    <p id="newsletter-dialog-copy">Your attention span is stronger than my posting schedule. Subscribe and I’ll let you know when the next write-up lands.</p>
+    <div class="newsletter-dialog-signup sendrss-inline-signup"></div>`;
+  document.body.append(dialog);
+
+  dialog.querySelector(".newsletter-dialog-close")?.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+
+  const observer = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    observer.disconnect();
+    try { sessionStorage.setItem("davidkalu:newsletter-end-prompt", "shown"); } catch {}
+
+    // Load the SendRSS sign-up box inside the pop-up only when it opens.
+    const widget = document.createElement("script");
+    widget.src = "https://sendrss.com/api/v1/widget.js";
+    widget.dataset.widget = "cmxdshx6n000rvfyp6ok3oj7q";
+    widget.async = true;
+    dialog.querySelector(".newsletter-dialog-signup")?.append(widget);
+
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+  }, { threshold: 0.35 });
+  observer.observe(endLink);
+}
+
+initNewsletterEndPrompt();
