@@ -207,4 +207,5 @@
 @media(max-width:760px){.newsletter-dialog{padding:31px 22px 24px}.newsletter-dialog h2{font-size:1.65rem}}
 /* DualShock Frenzy: drawn symbols with one size, one line weight and one opacity */
 .frenzy-symbol svg{display:block;width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-@media(max-width:760px){.frenzy-symbol svg{width:26px;height:26px}}
+@media(max-width:1024px){.frenzy-symbol svg{width:24px;height:24px}}
+@media(max-width:760px){.frenzy-symbol svg{width:21px;height:21px}}
