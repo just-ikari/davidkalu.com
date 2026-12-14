@@ -100,7 +100,21 @@ async function checkForNewWriteUp() {
     const response = await fetch(`/updates.json?check=${Date.now()}`, { cache: "no-store" });
     if (!response.ok) return;
     const update = await response.json();
-    if (update && update.id && update.title && update.url) showNewWriteUp(update);
+    if (!update || !update.id || !update.title || !update.url) return;
+    // On the homepage, wait until the visitor has scrolled past the opening scene.
+    const opening = document.querySelector("[data-scenes] .scene");
+    if (opening && window.scrollY < opening.offsetHeight * 0.7) {
+      if (opening.dataset.noticeWaiting) return;
+      opening.dataset.noticeWaiting = "true";
+      const onScroll = () => {
+        if (window.scrollY < opening.offsetHeight * 0.7) return;
+        window.removeEventListener("scroll", onScroll);
+        showNewWriteUp(update);
+      };
+      window.addEventListener("scroll", onScroll, { passive: true });
+      return;
+    }
+    showNewWriteUp(update);
   } catch {
     // Keep the page usable if the update file is unavailable.
   }
@@ -508,10 +522,28 @@ function startDualShockFrenzy() {
   requestAnimationFrame(animate);
 }
 
+// On the homepage the game waits for the "Play DualShock Frenzy" button, so the opening stays calm.
+// Every other page starts it straight away, as before.
+function initDualShockFrenzy() {
+  const startButton = document.querySelector("[data-frenzy-start]");
+  if (!startButton) {
+    startDualShockFrenzy();
+    return;
+  }
+  const status = document.querySelector("[data-frenzy-status]");
+  startButton.addEventListener("click", () => {
+    if (startButton.dataset.started) return;
+    startButton.dataset.started = "true";
+    startDualShockFrenzy();
+    startButton.innerHTML = 'Game on <span aria-hidden="true">✳</span>';
+    if (status) status.textContent = "Catch △ ○ × □ in that order. They’re floating all over the page.";
+  });
+}
+
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", startDualShockFrenzy, { once: true });
+  document.addEventListener("DOMContentLoaded", initDualShockFrenzy, { once: true });
 } else {
-  startDualShockFrenzy();
+  initDualShockFrenzy();
 }
 function initContinuationForm() {
   const form = document.querySelector("#continuation-form");
@@ -765,3 +797,78 @@ async function initPostSidebar() {
 }
 
 initPostSidebar();
+
+// Homepage scenes: fade each one in, keep a small "01 / 05" tracker, and show the newest post.
+function initHomeScenes() {
+  const root = document.querySelector("[data-scenes]");
+  if (!root) return;
+  const scenes = [...root.querySelectorAll(".scene")];
+  const progress = root.querySelector("[data-scene-progress]");
+  const number = root.querySelector("[data-scene-number]");
+  const name = root.querySelector("[data-scene-name]");
+  const next = root.querySelector("[data-scene-next]");
+  const total = root.querySelector("[data-scene-total]");
+  let current = 0;
+
+  if (total) total.textContent = String(scenes.length).padStart(2, "0");
+
+  if ("IntersectionObserver" in window) {
+    document.documentElement.classList.add("scenes-ready");
+    const sceneObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add("is-active");
+      }
+    }, { threshold: 0.3 });
+    scenes.forEach((scene) => sceneObserver.observe(scene));
+    scenes[0].classList.add("is-active");
+
+    // The tracker follows whichever scene sits in the middle of the screen.
+    const updateTracker = () => {
+      const middle = window.innerHeight / 2;
+      const index = scenes.findIndex((scene) => {
+        const box = scene.getBoundingClientRect();
+        return box.top <= middle && box.bottom > middle;
+      });
+      if (index === -1 || index === current && number.textContent !== "") return;
+      current = index;
+      number.textContent = String(index + 1).padStart(2, "0");
+      name.textContent = scenes[index].dataset.scene;
+      progress.style.setProperty("--progress-accent", getComputedStyle(scenes[index]).getPropertyValue("--scene-accent"));
+    };
+    window.addEventListener("scroll", updateTracker, { passive: true });
+    number.textContent = "";
+    updateTracker();
+
+    // Show the tracker only while the scenes fill the screen.
+    progress.hidden = false;
+    const rootObserver = new IntersectionObserver(([entry]) => {
+      progress.classList.toggle("is-shown", entry.isIntersecting);
+    }, { rootMargin: "0px 0px -40% 0px" });
+    rootObserver.observe(root);
+  }
+
+  next?.addEventListener("click", () => {
+    const target = scenes[current + 1] || document.querySelector("#writing");
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  // Keep "Latest:" pointing at the newest post in the feed.
+  const latest = root.querySelector("[data-latest-post]");
+  if (latest) {
+    fetch("/feed.xml", { cache: "no-cache" })
+      .then((response) => response.ok ? response.text() : Promise.reject())
+      .then((text) => {
+        const items = [...new DOMParser().parseFromString(text, "application/xml").querySelectorAll("item")]
+          .map((item, order) => ({ title: item.querySelector("title")?.textContent.trim(), link: item.querySelector("link")?.textContent.trim(), date: new Date(item.querySelector("pubDate")?.textContent || 0), order }))
+          .filter((item) => item.title && item.link)
+          .sort((a, b) => b.date - a.date || b.order - a.order);
+        if (!items.length) return;
+        latest.href = new URL(items[0].link, location.origin).pathname;
+        latest.querySelector("[data-latest-title]").textContent = items[0].title;
+      })
+      .catch(() => {});
+  }
+}
+
+initHomeScenes();
