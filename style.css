@@ -209,3 +209,32 @@
 .frenzy-symbol svg{display:block;width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 @media(max-width:1024px){.frenzy-symbol svg{width:24px;height:24px}}
 @media(max-width:760px){.frenzy-symbol svg{width:21px;height:21px}}
+/* Post sidebar: search, recent posts and posts from the past */
+.post-sidebar{max-width:700px;padding-bottom:84px}
+.sidebar-block{border-top:3px solid var(--ink);padding-top:18px;margin-bottom:44px}
+.sidebar-block:last-child{margin-bottom:0}
+.sidebar-title{font:500 .62rem/1 var(--mono);letter-spacing:.12em;color:var(--muted);margin:0 0 18px}
+.sidebar-search{display:flex;border:1px solid var(--line);background:var(--paper)}
+.sidebar-search:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.sidebar-search input{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:400 .88rem/1.4 var(--sans);padding:11px 13px;outline:0}
+.sidebar-search input::placeholder{color:var(--muted)}
+.sidebar-search input::-webkit-search-cancel-button{display:none}
+.sidebar-search button{flex:0 0 44px;display:grid;place-items:center;border:0;background:var(--ink);color:var(--paper);cursor:pointer}
+.sidebar-search button:hover{background:var(--accent)}
+.sidebar-list,.sidebar-results,.sidebar-archive{list-style:none;margin:0;padding:0}
+.sidebar-results{margin-top:16px}
+.sidebar-list li,.sidebar-results li{margin:0 0 13px}
+.sidebar-list a,.sidebar-results a{color:var(--ink);text-decoration:none;font:500 1rem/1.35 var(--serif);transition:color .2s}
+.sidebar-list a:hover,.sidebar-results a:hover,.sidebar-list a:focus-visible,.sidebar-results a:focus-visible,.sidebar-list a[aria-current="page"]{color:var(--accent)}
+.sidebar-empty{font-size:.8rem;color:var(--muted)}
+.sidebar-archive summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font:500 .88rem/1.4 var(--sans);color:var(--ink);cursor:pointer;list-style:none}
+.sidebar-archive summary::-webkit-details-marker{display:none}
+.sidebar-archive summary:hover{color:var(--accent)}
+.sidebar-count{font:400 .62rem/1 var(--mono);letter-spacing:.08em;color:var(--muted)}
+.sidebar-archive details .sidebar-list{padding:14px 0 4px}
+@media(min-width:1180px){
+.article-page.has-sidebar{display:grid;grid-template-columns:minmax(0,700px) 260px;column-gap:80px;justify-content:center;align-items:start}
+.article-page.has-sidebar>.article-heading,.article-page.has-sidebar>.article-body{grid-column:1;width:100%;margin-inline:0}
+.article-page.has-sidebar>.post-sidebar{grid-column:2;grid-row:2;width:100%;margin:0;padding:6px 0 92px}
+}
+@media(max-width:760px){.sidebar-search input{font-size:16px}.post-sidebar{padding-bottom:64px}}

@@ -676,3 +676,92 @@ function initNewsletterEndPrompt() {
 }
 
 initNewsletterEndPrompt();
+
+// Post sidebar: search, recent posts and a month-by-month archive, built from the RSS feed
+// so a new post shows up here as soon as it is added to feed.xml.
+async function initPostSidebar() {
+  const page = document.querySelector("main.article-page");
+  if (!page || page.querySelector(".post-sidebar")) return;
+
+  let posts = [];
+  try {
+    const response = await fetch("/feed.xml", { cache: "no-cache" });
+    if (!response.ok) return;
+    const feed = new DOMParser().parseFromString(await response.text(), "application/xml");
+    posts = [...feed.querySelectorAll("item")].map((item, order) => {
+      const link = new URL(item.querySelector("link")?.textContent.trim() || "/", location.origin);
+      return {
+        title: item.querySelector("title")?.textContent.trim() || "",
+        description: item.querySelector("description")?.textContent.trim() || "",
+        path: link.pathname,
+        date: new Date(item.querySelector("pubDate")?.textContent || 0),
+        order
+      };
+    }).filter((post) => post.title && !Number.isNaN(post.date.getTime()));
+  } catch {
+    return;
+  }
+  if (!posts.length) return;
+
+  // Newest first; posts from the same day keep the feed's latest-added-first order.
+  posts.sort((a, b) => b.date - a.date || b.order - a.order);
+  const here = location.pathname;
+  const escapeText = (text) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const postLink = (post) => `<li><a href="${escapeText(post.path)}"${post.path === here ? ' aria-current="page"' : ""}>${escapeText(post.title)}</a></li>`;
+
+  const months = [];
+  for (const post of posts) {
+    const label = post.date.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "Africa/Lagos" });
+    let month = months.find((entry) => entry.label === label);
+    if (!month) months.push(month = { label, posts: [] });
+    month.posts.push(post);
+  }
+
+  const aside = document.createElement("aside");
+  aside.className = "post-sidebar wrap";
+  aside.setAttribute("aria-label", "More from the notebook");
+  aside.innerHTML = `
+    <section class="sidebar-block">
+      <h2 class="sidebar-title" id="sidebar-search-title">SEARCH</h2>
+      <form class="sidebar-search" role="search" aria-labelledby="sidebar-search-title">
+        <input type="search" name="q" placeholder="Search the notebook…" aria-label="Search posts" autocomplete="off">
+        <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      </form>
+      <ul class="sidebar-results" aria-live="polite" hidden></ul>
+    </section>
+    <section class="sidebar-block">
+      <h2 class="sidebar-title">RECENT POSTS</h2>
+      <ul class="sidebar-list">${posts.slice(0, 5).map(postLink).join("")}</ul>
+    </section>
+    <section class="sidebar-block">
+      <h2 class="sidebar-title">POSTS FROM THE PAST</h2>
+      <ul class="sidebar-archive">${months.map((month, index) => `
+        <li><details${index === 0 ? " open" : ""}><summary>${escapeText(month.label)} <span class="sidebar-count">${String(month.posts.length).padStart(2, "0")}</span></summary>
+          <ul class="sidebar-list">${month.posts.map(postLink).join("")}</ul></details></li>`).join("")}
+      </ul>
+    </section>`;
+  page.append(aside);
+  page.classList.add("has-sidebar");
+
+  const form = aside.querySelector(".sidebar-search");
+  const input = form.querySelector("input");
+  const results = aside.querySelector(".sidebar-results");
+  const findPosts = (query) => {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return words.length ? posts.filter((post) => words.every((word) => `${post.title} ${post.description}`.toLowerCase().includes(word))) : [];
+  };
+  input.addEventListener("input", () => {
+    const query = input.value.trim();
+    if (!query) { results.hidden = true; results.innerHTML = ""; return; }
+    const matches = findPosts(query);
+    results.innerHTML = matches.length ? matches.map(postLink).join("") : '<li class="sidebar-empty">Nothing yet. Maybe that’s the next write-up.</li>';
+    results.hidden = false;
+  });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const [first] = findPosts(input.value.trim());
+    if (first) location.href = first.path;
+  });
+}
+
+initPostSidebar();
