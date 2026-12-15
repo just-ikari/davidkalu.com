@@ -268,7 +268,7 @@
       return { over: false, legal };
     }
 
-    san(move, legal = this.moves()) {
+    sanBase(move, legal) {
       let text;
       if (move.flag === "k") text = "O-O";
       else if (move.flag === "q") text = "O-O-O";
@@ -287,6 +287,11 @@
         if (move.captured) text += "x";
         text += squareName(move.to);
       }
+      return text;
+    }
+
+    san(move, legal = this.moves()) {
+      const text = this.sanBase(move, legal);
       this.make(move);
       const check = this.inCheck();
       const mate = check && this.moves().length === 0;
@@ -318,18 +323,23 @@
     b: [-20, -10, -10, -10, -10, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 10, 10, 5, 0, -10, -10, 5, 5, 10, 10, 5, 5, -10, -10, 0, 10, 10, 10, 10, 0, -10, -10, 10, 10, 10, 10, 10, 10, -10, -10, 5, 0, 0, 0, 0, 5, -10, -20, -10, -10, -10, -10, -10, -10, -20],
     r: [0, 0, 0, 0, 0, 0, 0, 0, 5, 10, 10, 10, 10, 10, 10, 5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, 0, 0, 0, 5, 5, 0, 0, 0],
     q: [-20, -10, -10, -5, -5, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 5, 5, 5, 0, -10, -5, 0, 5, 5, 5, 5, 0, -5, 0, 0, 5, 5, 5, 5, 0, -5, -10, 5, 5, 5, 5, 5, 0, -10, -10, 0, 5, 0, 0, 0, 0, -10, -20, -10, -10, -5, -5, -10, -10, -20],
-    k: [-30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -20, -30, -30, -40, -40, -30, -30, -20, -10, -20, -20, -20, -20, -20, -20, -10, 20, 20, 0, 0, 0, 0, 20, 20, 20, 30, 10, 0, 0, 10, 30, 20],
+    k: [-30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -20, -30, -30, -40, -40, -30, -30, -20, -10, -20, -20, -20, -20, -20, -20, -10, 20, 20, 0, 0, 0, 0, 20, 20, 20, 30, 10, -10, 0, -15, 30, 20],
     kEnd: [-50, -40, -30, -20, -20, -30, -40, -50, -30, -20, -10, 0, 0, -10, -20, -30, -30, -10, 20, 30, 30, 20, -10, -30, -30, -10, 30, 40, 40, 30, -10, -30, -30, -10, 30, 40, 40, 30, -10, -30, -30, -10, 20, 30, 30, 20, -10, -30, -30, -30, 0, 0, 0, 0, -30, -30, -50, -30, -30, -30, -30, -30, -30, -50]
   };
   const MATE = 100000;
 
+  // Which side bot-me is playing, so David's habits only shape his own moves.
+  let habitsFor = null;
+
   function evaluate(game) {
     const board = game.board;
     let pieces = 0;
+    let queens = 0;
     for (let sq = 0; sq < 128; sq += 1) {
       if (sq & 0x88) { sq += 7; continue; }
       const piece = board[sq];
       if (piece && "nbrqNBRQ".includes(piece)) pieces += VALUE[typeOf(piece)];
+      if (piece === "q" || piece === "Q") queens += 1;
     }
     const endgame = pieces <= 2600;
     let score = 0;
@@ -343,6 +353,12 @@
       const table = type === "k" ? (endgame ? PST.kEnd : PST.k) : PST[type];
       const value = VALUE[type] + table[index];
       score += white ? value : -value;
+    }
+    if (habitsFor) {
+      // In his games both queens come off in almost half of them, and as Black he castles long more than short.
+      const sign = habitsFor === WHITE ? 1 : -1;
+      if (!queens) score += sign * 20;
+      if (habitsFor === BLACK && (game.kings.b === 1 || game.kings.b === 2)) score -= 35;
     }
     return game.turn === WHITE ? score : -score;
   }
@@ -384,6 +400,7 @@
   // Roughly 1200: looks two moves ahead (plus captures), likes good-enough moves
   // as much as the best one, and now and then plays something a bit worse.
   function engineMove(game, legal) {
+    habitsFor = game.turn;
     const scored = legal.map((move) => {
       game.make(move);
       const score = -search(game, 1, -Infinity, Infinity, 1);
@@ -392,25 +409,25 @@
     }).sort((a, b) => b.score - a.score);
     const best = scored[0].score;
     if (best > MATE / 2) return scored[0].move;
-    const margin = Math.random() < 0.12 ? 160 : 35;
-    const pool = scored.filter((entry) => entry.score >= best - margin && entry.score > -MATE / 2);
-    return pool[Math.floor(Math.random() * pool.length)].move;
+    const careless = Math.random() < 0.12;
+    const pool = scored.filter((entry) => entry.score >= best - (careless ? 160 : 35) && entry.score > -MATE / 2);
+    if (!pool.length) return scored[0].move;
+    if (careless) return pool[Math.floor(Math.random() * pool.length)].move;
+    // Better moves are likelier, but anything close to the best can still happen.
+    const weights = pool.map((entry) => Math.exp((entry.score - best) / 20));
+    let roll = Math.random() * weights.reduce((sum, weight) => sum + weight, 0);
+    for (let i = 0; i < pool.length; i += 1) {
+      roll -= weights[i];
+      if (roll <= 0) return pool[i].move;
+    }
+    return pool[0].move;
   }
 
   /* ---------- David's openings ---------- */
 
   // "as" is the side bot-me plays in that line; "at" is the ply where the name starts to apply.
+  // Hand-written lines: what David said he plays where his recent games say little.
   const BOOK_LINES = [
-    // As Black against 1.e4: the Scandinavian.
-    { as: BLACK, at: 2, name: "Scandinavian Defence", moves: "e2e4 d7d5 e4d5 d8d5 b1c3 d5a5 d2d4 g8f6 g1f3 c7c6 f1c4 c8f5 c1d2 e7e6" },
-    { as: BLACK, at: 2, name: "Scandinavian Defence", moves: "e2e4 d7d5 e4d5 d8d5 b1c3 d5a5 g1f3 g8f6 d2d4 c7c6" },
-    { as: BLACK, at: 2, name: "Scandinavian Defence", moves: "e2e4 d7d5 e4d5 d8d5 b1c3 d5a5 f1c4 g8f6 d2d4 c7c6" },
-    { as: BLACK, at: 2, name: "Scandinavian Defence", moves: "e2e4 d7d5 e4d5 d8d5 b1c3 d5a5 d2d4 g8f6 f1c4 c7c6" },
-    { as: BLACK, at: 2, name: "Scandinavian Defence", moves: "e2e4 d7d5 e4d5 d8d5 g1f3 c8g4 f1e2 b8c6" },
-    { as: BLACK, at: 2, name: "Scandinavian Defence", moves: "e2e4 d7d5 e4d5 d8d5 d2d4 g8f6 g1f3 c8g4" },
-    { as: BLACK, at: 2, name: "Scandinavian Defence", moves: "e2e4 d7d5 b1c3 d5d4 c3e2 e7e5" },
-    { as: BLACK, at: 2, name: "Scandinavian Defence", moves: "e2e4 d7d5 e4e5 c8f5 d2d4 e7e6" },
-    { as: BLACK, at: 2, name: "Scandinavian Defence", moves: "e2e4 d7d5 d2d3 d5e4 d3e4 d8d1 e1d1" },
     // As Black against 1.d4 (and friends): the Nimzo-Indian.
     { as: BLACK, at: 6, name: "Nimzo-Indian Defence", moves: "d2d4 g8f6 c2c4 e7e6 b1c3 f8b4 e2e3 e8g8 f1d3 d7d5 g1f3 c7c5 e1g1 b8c6" },
     { as: BLACK, at: 6, name: "Nimzo-Indian Defence", moves: "d2d4 g8f6 c2c4 e7e6 b1c3 f8b4 e2e3 e8g8 g1f3 d7d5 f1d3 c7c5" },
@@ -446,22 +463,6 @@
     { as: BLACK, at: 5, weight: 0.6, name: "London System", moves: "d2d4 d7d5 g1f3 g8f6 c1f4 c7c5" },
     { as: BLACK, at: 3, name: "Trompowsky Attack", moves: "d2d4 g8f6 c1g5 e7e6 e2e4 h7h6" },
     { as: BLACK, at: 1, name: "English Opening", moves: "c2c4 g8f6 b1c3 e7e6 d2d4 f8b4" },
-    { as: BLACK, at: 1, name: "Réti Opening", moves: "g1f3 g8f6 c2c4 e7e6 b1c3 f8b4" },
-    { as: BLACK, at: 1, name: "Van Geet Opening", moves: "b1c3 d7d5" },
-    // As White: 1.e4 e5 2.Nf3, then the Ponziani, the Three Knights, or the Petrov when Black plays 2...Nf6.
-    { as: WHITE, at: 5, name: "Ponziani Opening", moves: "e2e4 e7e5 g1f3 b8c6 c2c3 g8f6 d2d4 f6e4 d4d5 c6e7 f3e5" },
-    { as: WHITE, at: 5, name: "Ponziani Opening", moves: "e2e4 e7e5 g1f3 b8c6 c2c3 d7d5 d1a4" },
-    { as: WHITE, at: 5, name: "Ponziani Opening", moves: "e2e4 e7e5 g1f3 b8c6 c2c3 d7d6 d2d4" },
-    { as: WHITE, at: 5, name: "Ponziani Opening", moves: "e2e4 e7e5 g1f3 b8c6 c2c3 f8c5 d2d4 e5d4 c3d4 c5b4 c1d2" },
-    { as: WHITE, at: 5, name: "Three Knights Game", moves: "e2e4 e7e5 g1f3 b8c6 b1c3" },
-    { as: WHITE, at: 6, name: "Four Knights Game", moves: "e2e4 e7e5 g1f3 b8c6 b1c3 g8f6 f1b5" },
-    { as: WHITE, at: 5, name: "Three Knights Game", moves: "e2e4 e7e5 g1f3 b8c6 b1c3 f8c5 f3e5 c6e5 d2d4" },
-    { as: WHITE, at: 5, name: "Three Knights Game", moves: "e2e4 e7e5 g1f3 b8c6 b1c3 g7g6 d2d4 e5d4 c3d5" },
-    { as: WHITE, at: 5, name: "Three Knights Game", moves: "e2e4 e7e5 g1f3 b8c6 b1c3 f8b4 c3d5" },
-    { as: WHITE, at: 4, name: "Petrov’s Defence", moves: "e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4 d2d4 d6d5 f1d3" },
-    { as: WHITE, at: 4, name: "Petrov’s Defence", moves: "e2e4 e7e5 g1f3 g8f6 f3e5 f6e4 d1e2 e4f6 e5c6" },
-    { as: WHITE, at: 4, name: "Petrov’s Defence", moves: "e2e4 e7e5 g1f3 g8f6 f3e5 f6e4 d1e2 d8e7 e2e4 d7d6 d2d4" },
-    { as: WHITE, at: 4, name: "Philidor Defence", moves: "e2e4 e7e5 g1f3 d7d6 d2d4" },
     // Against the Sicilian: the surprise 2.a3 (Mengarini), then b4.
     { as: WHITE, at: 3, name: "Sicilian Defence: Mengarini Variation", moves: "e2e4 c7c5 a2a3 b8c6 b2b4 c5b4 a3b4 c6b4 d2d4" },
     { as: WHITE, at: 3, name: "Sicilian Defence: Mengarini Variation", moves: "e2e4 c7c5 a2a3 b8c6 b2b4 c5b4 a3b4 c6b4 c2c3 b4c6 d2d4" },
@@ -469,20 +470,342 @@
     { as: WHITE, at: 3, name: "Sicilian Defence: Mengarini Variation", moves: "e2e4 c7c5 a2a3 e7e6 b2b4 c5b4 a3b4" },
     { as: WHITE, at: 3, name: "Sicilian Defence: Mengarini Variation", moves: "e2e4 c7c5 a2a3 g7g6 b2b4 c5b4 a3b4" },
     { as: WHITE, at: 3, name: "Sicilian Defence: Mengarini Variation", moves: "e2e4 c7c5 a2a3 a7a6 b2b4 c5b4 a3b4" },
-    { as: WHITE, at: 2, name: "French Defence", moves: "e2e4 e7e6 d2d4 d7d5 b1c3" },
-    { as: WHITE, at: 2, name: "Caro-Kann Defence", moves: "e2e4 c7c6 d2d4 d7d5 b1c3" },
-    { as: WHITE, at: 2, name: "Scandinavian Defence", moves: "e2e4 d7d5 e4d5 d8d5 b1c3" },
-    { as: WHITE, at: 2, name: "Alekhine’s Defence", moves: "e2e4 g8f6 e4e5 f6d5 d2d4" },
-    { as: WHITE, at: 2, name: "Pirc Defence", moves: "e2e4 d7d6 d2d4 g8f6 b1c3" },
-    { as: WHITE, at: 2, name: "Modern Defence", moves: "e2e4 g7g6 d2d4" }
+  ];
+
+  // From David's chess.com games, October to December 2026: [side, games, moves (SAN), first ply that counts].
+  // A move only made it in if he played it at least twice from a position he reached at least three times.
+  const GAME_LINES = [
+    ["b", 4, "Nc3 d5"],
+    ["b", 2, "Nc3 e5"],
+    ["b", 9, "Nf3 d5"],
+    ["b", 2, "Nf3 d5 d4 Nc6"],
+    ["b", 5, "Nf3 d5 e4 dxe4"],
+    ["b", 2, "Nf3 d5 e4 dxe4 Ne5 Qd5"],
+    ["b", 1, "Nf3 d5 g3 Nc6"],
+    ["b", 2, "Nf3 d5 g3 Nc6 Bg2 Nf6"],
+    ["b", 4, "b3 d5"],
+    ["b", 2, "b3 e5"],
+    ["b", 2, "c3 d5"],
+    ["b", 2, "d3 d5"],
+    ["b", 1, "d3 d5 e4 dxe4 dxe4 Qxd1+"],
+    ["b", 2, "d3 d5 e4 dxe4 dxe4 Qxd1+ Kxd1 Nf6"],
+    ["b", 3, "d4 Nf6 e3 d5", 2],
+    ["b", 2, "d4 Nf6 e3 e6", 2],
+    ["b", 4, "d4 d5 Nc3 Nc6", 2],
+    ["b", 3, "d4 d5 Nc3 e6", 2],
+    ["b", 2, "d4 d5 Nf3 Nc6", 2],
+    ["b", 3, "d4 d5 Nf3 Nf6", 2],
+    ["b", 2, "d4 d5 c3 Nc6", 2],
+    ["b", 2, "d4 d5 c3 Nf6", 2],
+    ["b", 6, "d4 d5 e3 Nc6", 2],
+    ["b", 5, "d4 d5 e3 Nf6", 2],
+    ["b", 4, "d4 d5 e4 dxe4", 2],
+    ["b", 12, "e3 d5"],
+    ["b", 3, "e3 d5 c3 e5"],
+    ["b", 3, "e3 d5 d4 Nc6"],
+    ["b", 2, "e3 d5 d4 e5"],
+    ["b", 2, "e3 e5"],
+    ["b", 2, "e4 c6"],
+    ["b", 14, "e4 d5"],
+    ["b", 5, "e4 d5 Bc4 dxc4"],
+    ["b", 4, "e4 d5 Bd3 dxe4 Bxe4 Nf6"],
+    ["b", 2, "e4 d5 Bd3 dxe4 Bxe4 Nf6 Bd3 Nc6"],
+    ["b", 6, "e4 d5 Nc3 Nf6"],
+    ["b", 2, "e4 d5 Nc3 dxe4"],
+    ["b", 4, "e4 d5 Nc3 dxe4 Nxe4 Bf5"],
+    ["b", 6, "e4 d5 Nc3 dxe4 Nxe4 Nf6"],
+    ["b", 2, "e4 d5 Nc3 dxe4 Nxe4 Nf6 Nxf6+ exf6"],
+    ["b", 1, "e4 d5 Nc3 dxe4 Nxe4 Nf6 d3 Nxe4"],
+    ["b", 1, "e4 d5 Nc3 dxe4 Nxe4 Nf6 d3 Nxe4 dxe4 Qxd1+"],
+    ["b", 2, "e4 d5 Nc3 dxe4 Nxe4 Nf6 d3 Nxe4 dxe4 Qxd1+ Kxd1 Nc6"],
+    ["b", 9, "e4 d5 Nf3 dxe4"],
+    ["b", 2, "e4 d5 Nf3 dxe4 Nd4 Qxd4"],
+    ["b", 2, "e4 d5 Nf3 dxe4 Nd4 e5"],
+    ["b", 2, "e4 d5 Nf3 dxe4 Ne5 Be6"],
+    ["b", 4, "e4 d5 Nf3 dxe4 Ne5 Nc6"],
+    ["b", 2, "e4 d5 Nf3 dxe4 Ne5 Nf6"],
+    ["b", 2, "e4 d5 Nf3 dxe4 Ne5 f6"],
+    ["b", 4, "e4 d5 Nf3 dxe4 Ne5 f6 Qh5+ g6"],
+    ["b", 3, "e4 d5 Nf3 dxe4 Ng1 Nf6"],
+    ["b", 9, "e4 d5 Nf3 dxe4 Ng5 Nf6"],
+    ["b", 3, "e4 d5 Nf3 dxe4 Ng5 e5"],
+    ["b", 2, "e4 d5 Nf3 dxe4 Ng5 e5 Nxe4 Nc6"],
+    ["b", 3, "e4 d5 Nf3 dxe4 Ng5 f6"],
+    ["b", 2, "e4 d5 Nf3 dxe4 Ng5 f6 Nxe4 Bf5"],
+    ["b", 2, "e4 d5 Qf3 Nf6"],
+    ["b", 3, "e4 d5 Qf3 dxe4"],
+    ["b", 4, "e4 d5 Qf3 dxe4 Qxe4 Nf6"],
+    ["b", 3, "e4 d5 Qf3 dxe4 Qxe4 Nf6 Qf3 Bg4"],
+    ["b", 7, "e4 d5 Qh5 Nf6"],
+    ["b", 4, "e4 d5 d3 dxe4"],
+    ["b", 2, "e4 d5 d3 dxe4 dxe4 Qd2+"],
+    ["b", 2, "e4 d5 d3 dxe4 dxe4 Qxd1+ Kxd1 Nc6"],
+    ["b", 2, "e4 d5 d3 dxe4 dxe4 Qxd1+ Kxd1 Nf6"],
+    ["b", 4, "e4 d5 d4 dxe4"],
+    ["b", 7, "e4 d5 d4 dxe4 Nc3 Nf6"],
+    ["b", 2, "e4 d5 d4 dxe4 f3 exf3"],
+    ["b", 2, "e4 d5 d4 e5"],
+    ["b", 4, "e4 d5 e5 Nc6"],
+    ["b", 1, "e4 d5 e5 Nc6 Nf3 f6"],
+    ["b", 4, "e4 d5 e5 Nc6 Nf3 f6 d4 fxe5"],
+    ["b", 3, "e4 d5 e5 Nc6 Nf3 f6 exf6 Nxf6"],
+    ["b", 4, "e4 d5 e5 Nc6 d4 f6"],
+    ["b", 3, "e4 d5 e5 Nc6 d4 f6 Nf3 fxe5"],
+    ["b", 6, "e4 d5 e5 c5"],
+    ["b", 2, "e4 d5 e5 c5 Nf3 Bg4"],
+    ["b", 3, "e4 d5 e5 c5 Nf3 Nc6"],
+    ["b", 3, "e4 d5 e5 c5 d4 Nc6"],
+    ["b", 2, "e4 d5 e5 c5 d4 c4"],
+    ["b", 3, "e4 d5 e5 f6"],
+    ["b", 4, "e4 d5 e5 f6 exf6 Nxf6"],
+    ["b", 12, "e4 d5 exd5 Qxd5"],
+    ["b", 13, "e4 d5 exd5 Qxd5 Nc3 Qd6"],
+    ["b", 3, "e4 d5 exd5 Qxd5 Nc3 Qd6 Bb5+ c6"],
+    ["b", 4, "e4 d5 exd5 Qxd5 Nc3 Qd6 Bc4 Be6"],
+    ["b", 2, "e4 d5 exd5 Qxd5 Nc3 Qd6 Be2 Bf5"],
+    ["b", 2, "e4 d5 exd5 Qxd5 Nc3 Qd6 Be2 Nc6 Nf3 Nf6"],
+    ["b", 2, "e4 d5 exd5 Qxd5 Nc3 Qd6 Be2 Nc6 Nf3 Nf6 d4 Bg4"],
+    ["b", 4, "e4 d5 exd5 Qxd5 Nc3 Qd6 Nb5 Qd8"],
+    ["b", 3, "e4 d5 exd5 Qxd5 Nc3 Qd6 Nb5 Qe6+"],
+    ["b", 3, "e4 d5 exd5 Qxd5 Nc3 Qd6 Nf3 Bg4"],
+    ["b", 9, "e4 d5 exd5 Qxd5 Nc3 Qd6 Nf3 Nc6"],
+    ["b", 4, "e4 d5 exd5 Qxd5 Nc3 Qd6 Nf3 Nc6 Bb5 Bd7"],
+    ["b", 4, "e4 d5 exd5 Qxd5 Nc3 Qd6 Nf3 Nc6 Bb5 Nf6"],
+    ["b", 2, "e4 d5 exd5 Qxd5 Nc3 Qd6 Nf3 Nc6 Bc4 Nf6"],
+    ["b", 3, "e4 d5 exd5 Qxd5 Nc3 Qd6 Nf3 Nc6 Nb5 Qd8"],
+    ["b", 2, "e4 d5 exd5 Qxd5 Nc3 Qd6 Nf3 Nc6 d3 Nf6"],
+    ["b", 6, "e4 d5 exd5 Qxd5 Nc3 Qd6 Nf3 Nc6 d4 Nf6"],
+    ["b", 8, "e4 d5 exd5 Qxd5 Nc3 Qd6 Nf3 Nf6"],
+    ["b", 3, "e4 d5 exd5 Qxd5 Nc3 Qd6 Nf3 Nf6 d4 Nc6"],
+    ["b", 2, "e4 d5 exd5 Qxd5 Nc3 Qd6 Nf3 Nf6 d4 c6"],
+    ["b", 2, "e4 d5 exd5 Qxd5 Nc3 Qd6 Nf3 Nf6 d4 c6 Bg5 Nbd7"],
+    ["b", 2, "e4 d5 exd5 Qxd5 Nc3 Qd6 Qf3 Nf6"],
+    ["b", 5, "e4 d5 exd5 Qxd5 Nc3 Qd6 d3 Nc6"],
+    ["b", 2, "e4 d5 exd5 Qxd5 Nc3 Qd6 d3 Nf6"],
+    ["b", 4, "e4 d5 exd5 Qxd5 Nc3 Qd6 d4 Nc6"],
+    ["b", 3, "e4 d5 exd5 Qxd5 Nc3 Qd6 d4 Nf6"],
+    ["b", 5, "e4 d5 exd5 Qxd5 Nc3 Qd6 d4 Nf6 Nf3 c6"],
+    ["b", 2, "e4 d5 exd5 Qxd5 Nc3 Qd6 d4 e5"],
+    ["b", 2, "e4 d5 exd5 Qxd5 Nc3 Qe6+"],
+    ["b", 3, "e4 d5 exd5 Qxd5 Nc3 Qe6+ Be2 Nc6"],
+    ["b", 2, "e4 d5 exd5 Qxd5 Nc3 Qe6+ Be2 Qe5"],
+    ["b", 2, "e4 d5 exd5 Qxd5 Nc3 Qe6+ Nge2 Nf6"],
+    ["b", 4, "e4 d5 exd5 Qxd5 Nf3 Qd6"],
+    ["b", 2, "e4 d5 exd5 Qxd5 Nf3 Qd6 Bc4 Be6"],
+    ["b", 3, "e4 d5 exd5 Qxd5 Nf3 Qd6 Nc3 Nc6"],
+    ["b", 2, "e4 d5 exd5 Qxd5 Nf3 Qe6+"],
+    ["b", 2, "e4 d5 exd5 Qxd5 Qf3 Qxf3"],
+    ["b", 2, "e4 d5 exd5 Qxd5 c4 Qd6"],
+    ["b", 2, "e4 d5 exd5 Qxd5 d4 Nc6"],
+    ["b", 5, "e4 d5 exd5 Qxd5 d4 Qd6"],
+    ["b", 2, "e4 d5 exd5 Qxd5 d4 e5"],
+    ["b", 2, "e4 d5 f3 Nf6"],
+    ["b", 1, "e4 d5 f3 dxe4"],
+    ["b", 5, "e4 d5 f3 dxe4 fxe4 Nf6"],
+    ["b", 2, "e4 d5 f4 dxe4"],
+    ["b", 11, "e4 e5"],
+    ["b", 2, "e4 e5 Nc3 Nc6"],
+    ["b", 2, "e4 e5 Nc3 Nf6"],
+    ["b", 7, "e4 e5 Nf3 Nc6"],
+    ["b", 4, "e4 e5 Nf3 d6"],
+    ["b", 2, "e4 e5 d3 Nf6"],
+    ["b", 4, "e4 g5"],
+    ["b", 3, "e4 g5 Nf3 g4"],
+    ["b", 3, "g3 d5"],
+    ["b", 2, "g3 d5 Bg2 Nf6"],
+    ["b", 3, "g3 d5 Bg2 e5"],
+    ["w", 6, "d4"],
+    ["w", 43, "e4"],
+    ["w", 2, "e4 Nc6 Nc3"],
+    ["w", 5, "e4 Nc6 Nf3"],
+    ["w", 3, "e4 Nc6 d4"],
+    ["w", 5, "e4 Nf6 Nc3"],
+    ["w", 3, "e4 Nf6 Nc3 d5 exd5 Nxd5 Nxd5 Qxd5 b3"],
+    ["w", 4, "e4 Nf6 e5"],
+    ["w", 3, "e4 a5 d4"],
+    ["w", 3, "e4 b6 d4"],
+    ["w", 2, "e4 c6 Nf3"],
+    ["w", 2, "e4 c6 d4"],
+    ["w", 3, "e4 c6 d4 d5 Nc3"],
+    ["w", 2, "e4 c6 d4 d5 Nc3 Nf6 e5"],
+    ["w", 5, "e4 c6 d4 d5 Nc3 dxe4 Bc4"],
+    ["w", 2, "e4 c6 d4 d5 Nc3 dxe4 Nxe4"],
+    ["w", 3, "e4 c6 d4 d5 Nd2"],
+    ["w", 3, "e4 c6 d4 d5 Nd2 dxe4 Nxe4"],
+    ["w", 2, "e4 c6 d4 d5 e5"],
+    ["w", 2, "e4 d5 e5"],
+    ["w", 5, "e4 d5 exd5"],
+    ["w", 4, "e4 d5 exd5 Nf6 Nc3"],
+    ["w", 1, "e4 d5 exd5 Nf6 Nc3 Nxd5 Nxd5"],
+    ["w", 3, "e4 d5 exd5 Nf6 Nc3 Nxd5 Nxd5 Qxd5 b3"],
+    ["w", 8, "e4 d5 exd5 Qxd5 Nc3"],
+    ["w", 5, "e4 d5 exd5 Qxd5 Nc3 Qa5 b4"],
+    ["w", 2, "e4 d5 exd5 Qxd5 Nc3 Qa5 b4 Qxb4 Nb5"],
+    ["w", 6, "e4 d5 exd5 Qxd5 Nc3 Qa5 b4 Qxb4 Nd5"],
+    ["w", 3, "e4 d5 exd5 Qxd5 Nc3 Qa5 b4 Qxb4 Nd5 Qe4+ Ne3"],
+    ["w", 2, "e4 d5 exd5 Qxd5 Nc3 Qa5 b4 Qxb4 Nd5 Qe4+ Ne3 Nc6 f3"],
+    ["w", 3, "e4 d5 exd5 Qxd5 Nc3 Qd8 Bb5+"],
+    ["w", 2, "e4 d5 exd5 Qxd5 Nc3 Qd8 Bc4"],
+    ["w", 5, "e4 d5 exd5 Qxd5 Nc3 Qd8 Nf3"],
+    ["w", 4, "e4 d5 exd5 Qxd5 Nc3 Qd8 Nf3 Nf6 d4"],
+    ["w", 6, "e4 d5 exd5 Qxd5 Nc3 Qd8 d4"],
+    ["w", 6, "e4 d5 exd5 Qxd5 Nc3 Qe5+ Be2"],
+    ["w", 3, "e4 d5 exd5 Qxd5 Nc3 Qe6+ Be2"],
+    ["w", 2, "e4 d5 exd5 Qxd5 Nc3 Qe6+ Nge2"],
+    ["w", 2, "e4 d5 exd5 e6 Nc3"],
+    ["w", 9, "e4 d6 d4"],
+    ["w", 3, "e4 d6 d4 Nf6 Nc3"],
+    ["w", 2, "e4 d6 d4 Nf6 Nd2"],
+    ["w", 2, "e4 d6 d4 Nf6 e5"],
+    ["w", 2, "e4 d6 d4 Nf6 e5 dxe5 dxe5"],
+    ["w", 3, "e4 d6 d4 e5 d5"],
+    ["w", 2, "e4 e5 Nc3"],
+    ["w", 6, "e4 e5 Ne2"],
+    ["w", 2, "e4 e5 Ne2 Nf6 f4"],
+    ["w", 2, "e4 e5 Ne2 Nf6 f4 Nc6 fxe5"],
+    ["w", 2, "e4 e5 Ne2 Nf6 f4 Nc6 fxe5 Nxe5 d4"],
+    ["w", 3, "e4 e5 Ne2 Nf6 f4 exf4 Nxf4"],
+    ["w", 3, "e4 e5 Ne2 Nf6 f4 exf4 Nxf4 Nxe4 Qe2"],
+    ["w", 2, "e4 e5 Ne2 d6 Nbc3"],
+    ["w", 22, "e4 e5 Nf3"],
+    ["w", 3, "e4 e5 Nf3 Bb4 c3"],
+    ["w", 5, "e4 e5 Nf3 Bc5 c3"],
+    ["w", 2, "e4 e5 Nf3 Bc5 d4"],
+    ["w", 6, "e4 e5 Nf3 Nc6 Bc4"],
+    ["w", 6, "e4 e5 Nf3 Nc6 Nc3"],
+    ["w", 13, "e4 e5 Nf3 Nc6 c3"],
+    ["w", 2, "e4 e5 Nf3 Nc6 c3 Bc5 d4"],
+    ["w", 3, "e4 e5 Nf3 Nc6 c3 Bc5 d4 Bd6 d5"],
+    ["w", 2, "e4 e5 Nf3 Nc6 c3 Bc5 d4 Nf6 dxc5"],
+    ["w", 2, "e4 e5 Nf3 Nc6 c3 Bc5 d4 Nf6 dxc5 Nxe4 Qa4"],
+    ["w", 2, "e4 e5 Nf3 Nc6 c3 Bc5 d4 exd4 Nxd4"],
+    ["w", 4, "e4 e5 Nf3 Nc6 c3 Bc5 d4 exd4 Nxd4 Nxd4 cxd4"],
+    ["w", 4, "e4 e5 Nf3 Nc6 c3 Bc5 d4 exd4 cxd4"],
+    ["w", 3, "e4 e5 Nf3 Nc6 c3 Bc5 d4 exd4 cxd4 Bb4+ Bd2"],
+    ["w", 4, "e4 e5 Nf3 Nc6 c3 Bc5 d4 exd4 cxd4 Bb4+ Bd2 Bxd2+ Nbxd2"],
+    ["w", 4, "e4 e5 Nf3 Nc6 c3 Bc5 d4 exd4 cxd4 Bb6 d5"],
+    ["w", 2, "e4 e5 Nf3 Nc6 c3 Bc5 d4 exd4 cxd4 Bb6 d5 Nce7 Nc3"],
+    ["w", 3, "e4 e5 Nf3 Nc6 c3 Bc5 d4 exd4 cxd4 Bb6 e5"],
+    ["w", 3, "e4 e5 Nf3 Nc6 c3 Bc5 d4 exd4 cxd4 Nxd4 Nxd4"],
+    ["w", 5, "e4 e5 Nf3 Nc6 c3 Nf6 d4"],
+    ["w", 4, "e4 e5 Nf3 Nc6 c3 Nf6 d4 Bc5 dxc5"],
+    ["w", 3, "e4 e5 Nf3 Nc6 c3 Nf6 d4 Bd6 d5"],
+    ["w", 2, "e4 e5 Nf3 Nc6 c3 Nf6 d4 Bd6 d5 Ne7 Bg5"],
+    ["w", 4, "e4 e5 Nf3 Nc6 c3 Nf6 d4 Nxe4 Nxe5 Nxe5 dxe5"],
+    ["w", 3, "e4 e5 Nf3 Nc6 c3 Nf6 d4 d5 exd5"],
+    ["w", 2, "e4 e5 Nf3 Nc6 c3 Nf6 d4 d6 Bb5"],
+    ["w", 3, "e4 e5 Nf3 Nc6 c3 Nf6 d4 d6 d5"],
+    ["w", 2, "e4 e5 Nf3 Nc6 c3 Nf6 d4 d6 d5 Ne7 Bb5+"],
+    ["w", 8, "e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4 e5"],
+    ["w", 4, "e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4 e5 Nd5 Bc4"],
+    ["w", 7, "e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4 e5 Nd5 Bc4 Nb6 Bb3"],
+    ["w", 4, "e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4 e5 Ne4 cxd4"],
+    ["w", 3, "e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4 e5 Ne4 cxd4 Bb4+ Bd2"],
+    ["w", 4, "e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4 e5 Ng4 Nxd4"],
+    ["w", 7, "e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4 e5 Ng4 cxd4"],
+    ["w", 3, "e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4 e5 Ng8 cxd4"],
+    ["w", 2, "e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4 e5 Ng8 cxd4 d6 d5"],
+    ["w", 2, "e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4 e5 Ng8 cxd4 f6 exf6"],
+    ["w", 5, "e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4 e5 Nxe5 Nxe5"],
+    ["w", 2, "e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4 e5 Nxe5 cxd4"],
+    ["w", 4, "e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4 e5 Qe7 cxd4"],
+    ["w", 1, "e4 e5 Nf3 Nc6 c3 d5 d4 dxe4 Nxe5 Nxe5 dxe5"],
+    ["w", 3, "e4 e5 Nf3 Nc6 c3 d5 d4 dxe4 Nxe5 Nxe5 dxe5 Qxd1+ Kxd1"],
+    ["w", 1, "e4 e5 Nf3 Nc6 c3 d5 exd5"],
+    ["w", 4, "e4 e5 Nf3 Nc6 c3 d5 exd5 Qxd5 d4"],
+    ["w", 2, "e4 e5 Nf3 Nc6 c3 d6 Bb5"],
+    ["w", 3, "e4 e5 Nf3 Nc6 c3 d6 d4"],
+    ["w", 2, "e4 e5 Nf3 Nc6 c3 d6 d4 Bg4 Bb5"],
+    ["w", 4, "e4 e5 Nf3 Nc6 c3 d6 d4 Bg4 d5"],
+    ["w", 4, "e4 e5 Nf3 Nc6 c3 d6 d4 exd4 cxd4"],
+    ["w", 2, "e4 e5 Nf3 Nc6 c3 d6 d4 exd4 cxd4 Bg4 Bb5"],
+    ["w", 3, "e4 e5 Nf3 Nc6 c3 f5 d4"],
+    ["w", 2, "e4 e5 Nf3 Nf6 Bd3"],
+    ["w", 4, "e4 e5 Nf3 Nf6 Nc3"],
+    ["w", 3, "e4 e5 Nf3 Nf6 Nc3 Bc5 Nxe5"],
+    ["w", 4, "e4 e5 Nf3 Nf6 Nxe5"],
+    ["w", 2, "e4 e5 Nf3 Nf6 c3"],
+    ["w", 1, "e4 e5 Nf3 Nf6 c3 Bc5 d4"],
+    ["w", 3, "e4 e5 Nf3 Nf6 c3 Bc5 d4 exd4 cxd4"],
+    ["w", 5, "e4 e5 Nf3 Nf6 c3 Nc6 d4"],
+    ["w", 4, "e4 e5 Nf3 Nf6 c3 Nxe4 Nxe5"],
+    ["w", 3, "e4 e5 Nf3 Nf6 c3 c6 d4 d5 exd5"],
+    ["w", 3, "e4 e5 Nf3 Qf6 Nc3"],
+    ["w", 2, "e4 e5 Nf3 Qf6 c3"],
+    ["w", 3, "e4 e5 Nf3 d5 exd5"],
+    ["w", 3, "e4 e5 Nf3 d5 exd5 Qxd5 Nc3"],
+    ["w", 2, "e4 e5 Nf3 d5 exd5 e4 Ne5"],
+    ["w", 11, "e4 e5 Nf3 d6 Nc3"],
+    ["w", 2, "e4 e5 Nf3 d6 Nc3 Nf6 Bb5+"],
+    ["w", 7, "e4 e5 Nf3 d6 c3"],
+    ["w", 3, "e4 e5 Nf3 d6 c3 Bg4 Be2"],
+    ["w", 2, "e4 e5 Nf3 d6 c3 Nf6 d4"],
+    ["w", 2, "e4 e5 Nf3 d6 c3 Nf6 d4 exd4 cxd4"],
+    ["w", 3, "e4 e5 Nf3 d6 c3 Nf6 d4 exd4 e5"],
+    ["w", 5, "e4 e5 Nf3 d6 d4"],
+    ["w", 4, "e4 e5 Nf3 f6 Nc3"],
+    ["w", 3, "e4 e5 Nf3 f6 d4"],
+    ["w", 2, "e4 e5 Nf3 f6 d4 d6 d5"],
+    ["w", 4, "e4 e5 d4"],
+    ["w", 5, "e4 e6 Nf3"],
+    ["w", 20, "e4 e6 d4"],
+    ["w", 3, "e4 e6 d4 Nc6 d5 exd5 exd5"],
+    ["w", 5, "e4 e6 d4 d5 e5"],
+    ["w", 2, "e4 e6 d4 d5 exd5"],
+    ["w", 3, "e4 e6 d4 d6 d5"],
+    ["w", 3, "e4 e6 d4 d6 e5"],
+    ["w", 2, "e4 f6 Nf3"],
+    ["w", 3, "e4 g6 d4"],
+    ["w", 4, "e4 g6 d4 Bg7 Ne2"],
+    ["w", 3, "e4 g6 d4 Bg7 Nf3"],
+    ["w", 2, "e4 g6 d4 Bg7 e5"],
+    ["w", 4, "e4 g6 d4 Bg7 e5 e6 Nf3"]
   ];
 
   const OPENING_LABELS = [
     { name: "Sicilian Defence", moves: "e2e4 c7c5" },
     { name: "London System", moves: "d2d4 d7d5 c1f4" },
     { name: "London System", moves: "d2d4 g8f6 c1f4" },
-    { name: "Queen’s Pawn Game", moves: "d2d4 d7d5" }
+    { name: "Queen’s Pawn Game", moves: "d2d4 d7d5" },
+    { name: "Queen’s Pawn Opening", moves: "d4" },
+    { name: "King’s Pawn Opening", moves: "e4" },
+    { name: "King’s Pawn Game", moves: "e4 e5" },
+    { name: "King’s Knight Opening", moves: "e4 e5 Nf3" },
+    { name: "Ponziani Opening", moves: "e4 e5 Nf3 Nc6 c3" },
+    { name: "Ponziani Opening: Jaenisch Counterattack", moves: "e4 e5 Nf3 Nc6 c3 Nf6" },
+    { name: "Three Knights Game", moves: "e4 e5 Nf3 Nc6 Nc3" },
+    { name: "Four Knights Game", moves: "e4 e5 Nf3 Nc6 Nc3 Nf6" },
+    { name: "Petrov’s Defence", moves: "e4 e5 Nf3 Nf6" },
+    { name: "Petrov’s Defence: Three Knights Game", moves: "e4 e5 Nf3 Nf6 Nc3" },
+    { name: "Philidor Defence", moves: "e4 e5 Nf3 d6" },
+    { name: "Alapin’s Opening", moves: "e4 e5 Ne2" },
+    { name: "Scandinavian Defence", moves: "e4 d5" },
+    { name: "Scandinavian Defence: Gubinsky-Melts", moves: "e4 d5 exd5 Qxd5 Nc3 Qd6" },
+    { name: "Blackmar–Diemer Gambit", moves: "e4 d5 d4 dxe4 Nc3" },
+    { name: "French Defence", moves: "e4 e6" },
+    { name: "Caro-Kann Defence", moves: "e4 c6" },
+    { name: "Pirc Defence", moves: "e4 d6" },
+    { name: "Modern Defence", moves: "e4 g6" },
+    { name: "Alekhine’s Defence", moves: "e4 Nf6" },
+    { name: "Nimzowitsch Defence", moves: "e4 Nc6" },
+    { name: "Queen’s Gambit", moves: "d4 d5 c4" },
+    { name: "Queen’s Pawn Game: Chigorin Variation", moves: "d4 d5 Nf3 Nc6" },
+    { name: "Réti Opening", moves: "Nf3" },
+    { name: "Van ’t Kruijs Opening", moves: "e3" },
+    { name: "King’s Fianchetto Opening", moves: "g3" },
+    { name: "Nimzo-Larsen Attack", moves: "b3" },
+    { name: "Van Geet Opening", moves: "Nc3" },
+    { name: "Mieses Opening", moves: "d3" },
+    { name: "English Opening", moves: "c4" }
   ];
+
+  // Book moves are written either as squares (e2e4) or in normal notation (Nf3).
+  const UCI_TOKEN = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+  function bookMove(game, legal, token) {
+    if (UCI_TOKEN.test(token)) return legal.find((m) => uciOf(m) === token);
+    const plain = token.replace(/[+#!?]/g, "");
+    return legal.find((m) => game.sanBase(m, legal) === plain);
+  }
 
   const BOOK = { w: new Map(), b: new Map() };
   const OPENING_NAMES = new Map();
@@ -495,26 +818,41 @@
       const key = game.key();
       if (!OPENING_NAMES.has(key)) OPENING_NAMES.set(key, label);
     };
+    const addOption = (side, game, token, weight) => {
+      const key = game.key();
+      const options = BOOK[side].get(key) || new Map();
+      options.set(token, (options.get(token) || 0) + weight);
+      BOOK[side].set(key, options);
+    };
     for (const label of OPENING_LABELS) {
       const game = new Game();
-      for (const step of label.moves.split(" ")) game.make(game.moves().find((m) => uciOf(m) === step));
+      for (const step of label.moves.split(" ")) game.make(bookMove(game, game.moves(), step));
       name(game, label.name);
+    }
+    for (const [side, weight, moves, from = 0] of GAME_LINES) {
+      const game = new Game();
+      const steps = moves.split(" ");
+      for (let ply = 0; ply < steps.length; ply += 1) {
+        const legal = game.moves();
+        const move = bookMove(game, legal, steps[ply]);
+        if (!move) {
+          console.warn(`Chess book: ${steps[ply]} is not legal after ${steps.slice(0, ply).join(" ")}`);
+          break;
+        }
+        if (game.turn === side && ply >= from) addOption(side, game, uciOf(move), weight);
+        game.make(move);
+      }
     }
     for (const line of BOOK_LINES) {
       const game = new Game();
       const steps = line.moves.split(" ");
       for (let ply = 0; ply < steps.length; ply += 1) {
-        const move = game.moves().find((m) => uciOf(m) === steps[ply]);
+        const move = bookMove(game, game.moves(), steps[ply]);
         if (!move) {
           console.warn(`Chess book: ${steps[ply]} is not legal in "${line.name}"`);
           break;
         }
-        if (game.turn === line.as) {
-          const key = game.key();
-          const options = BOOK[line.as].get(key) || new Map();
-          options.set(steps[ply], (options.get(steps[ply]) || 0) + (line.weight ?? 1));
-          BOOK[line.as].set(key, options);
-        }
+        if (game.turn === line.as) addOption(line.as, game, uciOf(move), line.weight ?? 1);
         game.make(move);
         if (ply + 1 >= line.at) name(game, line.name);
       }
@@ -538,7 +876,7 @@
   }
 
   function openingName(game) {
-    buildBook();
+    if (!bookReady && game.history.length) buildBook();
     for (let i = game.positions.length - 1; i >= 0; i -= 1) {
       const name = OPENING_NAMES.get(game.positions[i]);
       if (name) return name;
@@ -798,6 +1136,9 @@
     });
 
     newGame(WHITE);
+    // Build the opening book when the page is idle instead of while it loads.
+    if ("requestIdleCallback" in window) window.requestIdleCallback(buildBook, { timeout: 2000 });
+    else window.setTimeout(buildBook, 300);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initChessScene, { once: true });
