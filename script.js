@@ -830,6 +830,8 @@ function initHomeScenes() {
         const box = scene.getBoundingClientRect();
         return box.top <= middle && box.bottom > middle;
       });
+      // Only show the tracker while a scene fills the middle of the screen.
+      progress.classList.toggle("is-shown", index !== -1);
       if (index === -1 || index === current && number.textContent !== "") return;
       current = index;
       number.textContent = String(index + 1).padStart(2, "0");
@@ -840,16 +842,12 @@ function initHomeScenes() {
     number.textContent = "";
     updateTracker();
 
-    // Show the tracker only while the scenes fill the screen.
     progress.hidden = false;
-    const rootObserver = new IntersectionObserver(([entry]) => {
-      progress.classList.toggle("is-shown", entry.isIntersecting);
-    }, { rootMargin: "0px 0px -40% 0px" });
-    rootObserver.observe(root);
+    window.addEventListener("resize", updateTracker, { passive: true });
   }
 
   next?.addEventListener("click", () => {
-    const target = scenes[current + 1] || document.querySelector("#writing");
+    const target = scenes[current + 1] || root.nextElementSibling || document.querySelector("#writing");
     target?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
