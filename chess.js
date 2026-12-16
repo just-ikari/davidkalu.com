@@ -429,7 +429,7 @@
 
   /* ---------- David's clock habits ---------- */
 
-  // From his October to December games (469 at 10+0, 593 at 1+0).
+  // From his October to December games (469 at 10+0, 81 at 3+0, 593 at 1+0).
   // times: seconds he spent per move, as points spread from fast to slow (2%, 10%, 20% … 90%, 98%).
   //   Row 0 is moves 2 to 8. Rows 1 to 5 are later moves with over 75%, 50–75%, 25–50%, 10–25% and under 10% of his time left.
   // premove: how often bot-me lines up a premove in each of those five time-left bands.
@@ -447,6 +447,18 @@
       ],
       premove: { recapture: [0.075, 0.048, 0.029, 0.03, 0.03], other: [0.012, 0.01, 0.012, 0.015, 0.26] },
       careless: 0.12
+    },
+    180: {
+      times: [
+        [0.5, 0.8, 1.1, 1.4, 1.7, 2.0, 2.4, 3.2, 4.2, 5.9, 11.9],
+        [0.6, 1.1, 1.5, 1.8, 2.3, 2.8, 3.5, 4.3, 5.8, 8.6, 17.9],
+        [0.8, 1.2, 1.5, 1.9, 2.3, 2.7, 3.3, 4.1, 5.5, 8.3, 15.4],
+        [0.6, 1.0, 1.4, 1.7, 2.1, 2.6, 3.1, 3.9, 5.0, 7.5, 15.3],
+        [0.3, 1.0, 1.3, 1.6, 2.0, 2.4, 3.0, 3.8, 4.8, 6.3, 11.1],
+        [0.2, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.9, 2.4, 3.4, 7.0]
+      ],
+      premove: { recapture: [0.14, 0.12, 0.09, 0.1, 0.1], other: [0.028, 0.004, 0.003, 0.037, 0.15] },
+      careless: 0.16
     },
     60: {
       times: [
@@ -1325,11 +1337,11 @@
       const bullet = base && base <= 60000;
       if (human === WHITE) {
         busy = false;
-        statusEl.textContent = bullet ? "Bullet, my specialty. Can you out-think me and think faster? Let’s find out." : `You’re White${base ? ", 10+0" : ""}. Your move.`;
+        statusEl.textContent = bullet ? "Bullet, my specialty. Can you out-think me and think faster? Let’s find out." : `You’re White${base ? `, ${base / 60000}+0` : ""}. Your move.`;
         render();
       } else {
         afterMove();
-        statusEl.textContent = bullet ? "Bullet, my specialty. Let’s find out. Bot-me moves first…" : `You’re Black${base ? ", 10+0" : ""}. Bot-me moves first…`;
+        statusEl.textContent = bullet ? "Bullet, my specialty. Let’s find out. Bot-me moves first…" : `You’re Black${base ? `, ${base / 60000}+0` : ""}. Bot-me moves first…`;
       }
     }
 
