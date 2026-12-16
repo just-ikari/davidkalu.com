@@ -38,9 +38,9 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500;1,600&display=swap" rel="stylesheet" />
     <script>(()=>{let saved=null;try{saved=localStorage.getItem("davidkalu:theme")}catch{}const mode=saved==="dark"||saved==="light"?saved:(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=mode;const color=document.querySelector('meta[name="theme-color"]');if(color)color.content=mode==="dark"?"#0c0a10":"#f5f3ee"})()</script>
-    <link rel="stylesheet" href="style.css?v=20261215-sofar" />
+    <link rel="stylesheet" href="style.css?v=20261216-clock" />
     <script src="script.js?v=20261215-sofar" defer></script>
-    <script src="chess.js?v=20261215-games" defer></script>
+    <script src="chess.js?v=20261216-clock" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -149,14 +149,24 @@
             <div class="scene-art scene-board" data-chess>
               <div class="chess-head">
                 <span class="chess-bot"><span class="chess-avatar" aria-hidden="true">DK</span> Bot-me <small>Est. Elo 1200</small></span>
-                <p class="chess-status" data-chess-status role="status" aria-live="polite">Loading the board…</p>
+                <span class="chess-clock" data-chess-clock="bot" role="timer" aria-label="Bot-me’s clock" hidden>10:00</span>
               </div>
               <div class="chess-frame">
                 <div class="chess-board" data-chess-board role="group" aria-label="Chessboard. Pick a piece, then pick where it goes."></div>
                 <div class="chess-promo" data-chess-promo hidden></div>
               </div>
+              <div class="chess-foot">
+                <p class="chess-status" data-chess-status role="status" aria-live="polite">Loading the board…</p>
+                <span class="chess-clock" data-chess-clock="you" role="timer" aria-label="Your clock" hidden>10:00</span>
+              </div>
               <p class="chess-opening" data-chess-opening hidden></p>
               <p class="chess-moves" data-chess-moves aria-label="Moves so far"></p>
+              <div class="chess-time" role="group" aria-label="Time control">
+                <span class="chess-time-label">Clock</span>
+                <button type="button" data-chess-time="600" class="is-current" aria-pressed="true">10+0</button>
+                <button type="button" data-chess-time="60" aria-pressed="false">1+0 Bullet</button>
+                <button type="button" data-chess-time="0" aria-pressed="false">No clock</button>
+              </div>
               <div class="chess-controls">
                 <button class="chess-btn" type="button" data-chess-new="w">Play as White</button>
                 <button class="chess-btn" type="button" data-chess-new="b">Play as Black</button>

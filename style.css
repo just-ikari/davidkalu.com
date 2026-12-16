@@ -300,7 +300,7 @@
 .chess-bot{display:flex;align-items:center;gap:10px;color:#f5efff;white-space:nowrap}
 .chess-bot small{font:inherit;color:rgba(245,239,255,.55)}
 .chess-avatar{width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:var(--scene-accent);color:var(--scene-base);font-weight:600;letter-spacing:0}
-.chess-status{margin:0;color:var(--scene-accent);text-align:right}
+.chess-status{margin:0;color:var(--scene-accent);text-align:left}
 .chess-frame{position:relative;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 30px 70px -30px rgba(0,0,0,.85),0 0 70px -14px color-mix(in srgb,var(--scene-glow) 70%,transparent)}
 .chess-board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));aspect-ratio:1;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 .chess-sq{position:relative;display:grid;place-items:center;aspect-ratio:1;min-width:0;padding:0;border:0;border-radius:0;background:var(--sq-light);color:var(--sq-dark);cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -330,10 +330,22 @@
 .chess-promo-options button{width:58px;height:58px;padding:4px;border:0;border-radius:8px;background:transparent;cursor:pointer}
 .chess-promo-options button:hover,.chess-promo-options button:focus-visible{background:#cbd9ae;outline:none}
 .chess-promo-options .chess-piece{width:100%;height:100%}
-.chess-opening{margin:14px 0 0;font:500 .6rem/1.5 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--scene-accent)}
+.chess-foot{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;margin:14px 0 0;font:500 .6rem/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase}
+.chess-clock{flex:none;min-width:78px;padding:7px 11px;border-radius:8px;background:rgba(245,239,255,.07);color:rgba(245,239,255,.6);font:500 1.05rem/1 var(--mono);letter-spacing:0;text-align:right;font-variant-numeric:tabular-nums;transition:background .2s,color .2s}
+.chess-clock[hidden]{display:none}
+.chess-clock.is-turn{background:#f5efff;color:#16101f}
+.chess-clock.is-low{color:#ff8a70}
+.chess-clock.is-turn.is-low,.chess-clock.is-out{background:#e0533a;color:#fff}
+.chess-opening{margin:12px 0 0;font:500 .6rem/1.5 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--scene-accent)}
 .chess-moves{min-height:1.6em;max-height:4.8em;overflow-y:auto;margin:8px 0 0;font:400 .76rem/1.6 var(--mono);word-spacing:.12em;color:rgba(245,239,255,.72)}
 .chess-moves:empty::before{content:"No moves yet.";color:rgba(245,239,255,.45)}
-.chess-controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.chess-time{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px;font:500 .6rem/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase}
+.chess-time-label{margin-right:4px;color:rgba(245,239,255,.55)}
+.chess-time button{padding:7px 11px;border:1px solid rgba(245,239,255,.22);border-radius:999px;background:transparent;color:#f5efff;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;transition:background .2s,border-color .2s,color .2s}
+.chess-time button:hover{border-color:var(--scene-accent);color:var(--scene-accent)}
+.chess-time button.is-current,.chess-time button.is-current:hover{background:var(--scene-accent);border-color:var(--scene-accent);color:var(--scene-base)}
+.chess-time button:focus-visible{outline:2px solid var(--scene-accent);outline-offset:3px}
+.chess-controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
 .chess-btn{padding:10px 15px;border:1px solid rgba(245,239,255,.25);border-radius:999px;background:transparent;color:#f5efff;font:600 .74rem/1.2 var(--sans);cursor:pointer;transition:background .2s,border-color .2s,color .2s}
 .chess-btn:hover:not(:disabled){border-color:var(--scene-accent);color:var(--scene-accent)}
 .chess-btn.is-current,.chess-btn.is-current:hover{background:#f5efff;border-color:#f5efff;color:#16101f}
@@ -345,8 +357,7 @@
 .scene-openings dt{width:100%}
 }
 @media(max-width:420px){
-.chess-head{flex-wrap:wrap}
-.chess-status{text-align:left;flex-basis:100%}
+.chess-clock{min-width:70px;padding:6px 9px;font-size:.95rem}
 .chess-coord{font-size:.5rem}
 .chess-btn{padding:9px 13px;font-size:.72rem}
 }

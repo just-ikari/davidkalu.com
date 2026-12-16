@@ -399,17 +399,21 @@
 
   // Roughly 1200: looks two moves ahead (plus captures), likes good-enough moves
   // as much as the best one, and now and then plays something a bit worse.
-  function engineMove(game, legal) {
+  // In time trouble ("quick") it only checks its own move plus captures, like a flustered human.
+  function engineMove(game, legal, style = {}) {
     habitsFor = game.turn;
     const scored = legal.map((move) => {
       game.make(move);
-      const score = -search(game, 1, -Infinity, Infinity, 1);
+      let score;
+      if (!style.quick) score = -search(game, 1, -Infinity, Infinity, 1);
+      else if (game.moves().length) score = -quiesce(game, -Infinity, Infinity, 0);
+      else score = game.inCheck() ? MATE - 1 : 0;
       game.undo();
       return { move, score };
     }).sort((a, b) => b.score - a.score);
     const best = scored[0].score;
     if (best > MATE / 2) return scored[0].move;
-    const careless = Math.random() < 0.12;
+    const careless = Math.random() < (style.careless ?? 0.12);
     const pool = scored.filter((entry) => entry.score >= best - (careless ? 160 : 35) && entry.score > -MATE / 2);
     if (!pool.length) return scored[0].move;
     if (careless) return pool[Math.floor(Math.random() * pool.length)].move;
@@ -421,6 +425,70 @@
       if (roll <= 0) return pool[i].move;
     }
     return pool[0].move;
+  }
+
+  /* ---------- David's clock habits ---------- */
+
+  // From his October to December games (469 at 10+0, 593 at 1+0).
+  // times: seconds he spent per move, as points spread from fast to slow (2%, 10%, 20% … 90%, 98%).
+  //   Row 0 is moves 2 to 8. Rows 1 to 5 are later moves with over 75%, 50–75%, 25–50%, 10–25% and under 10% of his time left.
+  // premove: how often bot-me lines up a premove in each of those five time-left bands.
+  //   "recapture" is when you can take the piece it just moved and it expects you to; "other" is any other move.
+  //   His real premoves: about 1 in 10 recaptures in bullet, and more of everything once he's down to his last few seconds.
+  const CLOCK_HABITS = {
+    600: {
+      times: [
+        [0.8, 1.3, 1.7, 2.2, 2.7, 3.4, 4.2, 5.5, 7.5, 11.6, 26.9],
+        [0.8, 1.6, 2.2, 2.8, 3.5, 4.4, 5.7, 7.4, 10.0, 15.4, 30.3],
+        [0.7, 1.4, 2.0, 2.6, 3.3, 4.1, 5.4, 7.1, 9.7, 15.3, 31.5],
+        [0.7, 1.4, 1.9, 2.5, 3.1, 3.9, 4.9, 6.8, 9.6, 15.0, 31.5],
+        [0.9, 1.4, 1.9, 2.2, 2.8, 3.2, 4.1, 5.6, 7.7, 13.2, 22.8],
+        [0.2, 0.7, 1.3, 1.5, 1.8, 2.2, 2.4, 2.8, 3.4, 4.6, 16.2]
+      ],
+      premove: { recapture: [0.075, 0.048, 0.029, 0.03, 0.03], other: [0.012, 0.01, 0.012, 0.015, 0.26] },
+      careless: 0.12
+    },
+    60: {
+      times: [
+        [0.3, 0.7, 0.9, 1.1, 1.2, 1.4, 1.6, 1.9, 2.3, 3.0, 4.9],
+        [0.6, 0.8, 1.1, 1.3, 1.4, 1.6, 1.9, 2.2, 2.7, 3.6, 5.6],
+        [0.4, 0.9, 1.1, 1.3, 1.5, 1.7, 2.0, 2.3, 2.8, 3.8, 6.0],
+        [0.3, 0.7, 0.9, 1.1, 1.3, 1.5, 1.8, 2.1, 2.6, 3.4, 5.8],
+        [0.2, 0.4, 0.7, 0.9, 1.1, 1.2, 1.4, 1.7, 2.0, 2.5, 4.3],
+        [0.2, 0.2, 0.4, 0.6, 0.7, 0.9, 1.1, 1.3, 1.5, 2.0, 3.0]
+      ],
+      premove: { recapture: [0.103, 0.092, 0.089, 0.108, 0.1], other: [0.029, 0.009, 0.033, 0.11, 0.17] },
+      careless: 0.2
+    }
+  };
+
+  // Which time-left band a clock is in: 0 = over 75% left … 4 = under 10%.
+  const timeBand = (base, left) => Math.max(0, [0.75, 0.5, 0.25, 0.1, 0].findIndex((share) => left >= base * share));
+
+  // How long bot-me spends on a move, in milliseconds: a random pick from how long David takes in the same spot.
+  function thinkTime(base, left, moveNumber) {
+    const times = CLOCK_HABITS[base / 1000].times;
+    const row = moveNumber <= 8 ? times[0] : times[1 + timeBand(base, left)];
+    // The points sit at 2%, 10%, 20% … 90%, 98% of his moves; pick a spot between them.
+    const at = Math.min(0.98, Math.max(0.02, Math.random()));
+    const i = at < 0.1 ? 0 : Math.min(9, Math.floor(at * 10));
+    const from = i === 0 ? 0.02 : i / 10;
+    const to = i === 9 ? 0.98 : (i + 1) / 10;
+    return (row[i] + (row[i + 1] - row[i]) * (at - from) / (to - from)) * 1000;
+  }
+
+  // Can this side still checkmate? (Losing on time against a lone king, or king and one minor piece, is a draw.)
+  function canMate(game, color) {
+    let minors = 0;
+    for (let sq = 0; sq < 128; sq += 1) {
+      if (sq & 0x88) { sq += 7; continue; }
+      const piece = game.board[sq];
+      if (!piece || colorOf(piece) !== color) continue;
+      const type = typeOf(piece);
+      if (type === "p" || type === "r" || type === "q") return true;
+      if (type === "n" || type === "b") minors += 1;
+    }
+    return minors > 1;
   }
 
   /* ---------- David's openings ---------- */
@@ -859,7 +927,7 @@
     }
   }
 
-  function chooseBotMove(game, legal, botColor) {
+  function chooseBotMove(game, legal, botColor, style) {
     buildBook();
     const options = BOOK[botColor].get(game.key());
     if (options) {
@@ -872,7 +940,7 @@
       }
       if (bookMoves.length) return bookMoves[bookMoves.length - 1].move;
     }
-    return engineMove(game, legal);
+    return engineMove(game, legal, style);
   }
 
   function openingName(game) {
@@ -907,6 +975,8 @@
     const movesEl = root.querySelector("[data-chess-moves]");
     const undoButton = root.querySelector("[data-chess-undo]");
     const sideButtons = [...root.querySelectorAll("[data-chess-new]")];
+    const timeButtons = [...root.querySelectorAll("[data-chess-time]")];
+    const clockEls = { bot: root.querySelector('[data-chess-clock="bot"]'), you: root.querySelector('[data-chess-clock="you"]') };
 
     let game;
     let human = WHITE;
@@ -917,6 +987,74 @@
     let sans = [];
     let focusIndex = 52; // e2 from White's side
     let botTimer = 0;
+
+    // Clocks, in milliseconds. base is the starting time (0 = no clock).
+    // A side's clock starts once both sides have made a move, and pauses while the tab is hidden.
+    let base = Number(timeButtons.find((button) => button.classList.contains("is-current"))?.dataset.chessTime || 0) * 1000;
+    let left = { w: base, b: base };
+    let since = 0;
+    let ticker = 0;
+    let botStarted = 0;
+    let premove = null; // a move bot-me has lined up during your turn, like a chess.com premove
+    let premoveTimer = 0;
+
+    const timeLeft = (color) => left[color] - (since && game.turn === color ? performance.now() - since : 0);
+    const formatClock = (ms) => {
+      if (ms < 10000) return `0:${(Math.floor(ms / 100) / 10).toFixed(1).padStart(4, "0")}`;
+      const seconds = Math.floor(ms / 1000);
+      return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    };
+
+    function renderClocks() {
+      const sides = { bot: human === WHITE ? BLACK : WHITE, you: human };
+      Object.entries(clockEls).forEach(([who, el]) => {
+        if (!el) return;
+        el.hidden = !base;
+        if (!base) return;
+        const ms = Math.max(0, timeLeft(sides[who]));
+        el.textContent = formatClock(ms);
+        el.classList.toggle("is-turn", !finished && game.turn === sides[who]);
+        el.classList.toggle("is-low", ms < (base <= 60000 ? 10000 : 20000));
+        el.classList.toggle("is-out", ms <= 0);
+      });
+    }
+
+    function startClock() {
+      since = base && !finished && game.history.length >= 2 && !document.hidden ? performance.now() : 0;
+      if (since && !ticker) ticker = window.setInterval(tick, 100);
+      renderClocks();
+    }
+
+    function stopClock() {
+      if (since) left[game.turn] = Math.max(0, left[game.turn] - (performance.now() - since));
+      since = 0;
+      if (ticker) window.clearInterval(ticker);
+      ticker = 0;
+    }
+
+    function tick() {
+      if (since && timeLeft(game.turn) <= 0) flag(game.turn);
+      else renderClocks();
+    }
+
+    function flag(color) {
+      stopClock();
+      clearPremove();
+      left[color] = 0;
+      if (botTimer) window.clearTimeout(botTimer);
+      botTimer = 0;
+      closePromotion();
+      finished = true;
+      busy = false;
+      selected = -1;
+      const draw = !canMate(game, color === WHITE ? BLACK : WHITE);
+      render();
+      if (color === human) {
+        statusEl.textContent = draw ? "Out of time, but bot-me can’t checkmate with what’s left. Draw." : "Out of time. Bot-me wins on the clock.";
+      } else {
+        statusEl.textContent = draw ? "Bot-me ran out of time, but you can’t checkmate with what’s left. Draw." : "Bot-me ran out of time. You win on the clock! (Honestly, very on brand.)";
+      }
+    }
 
     const squares = [];
     for (let i = 0; i < 64; i += 1) {
@@ -975,6 +1113,7 @@
       openingEl.textContent = name ? `Opening: ${name}` : "";
       undoButton.disabled = busy || !game.history.some((entry) => colorOf(entry.move.piece) === human);
       sideButtons.forEach((button) => button.classList.toggle("is-current", button.dataset.chessNew === human));
+      renderClocks();
     }
 
     function finish(result) {
@@ -1004,28 +1143,94 @@
         finish(result);
         return;
       }
+      startClock();
       if (game.turn === human) {
         busy = false;
         statusEl.textContent = game.inCheck() ? "Check! Your move." : "Your move.";
         render();
+        if (base) premoveTimer = window.setTimeout(planPremove, 0);
       } else {
         busy = true;
         statusEl.textContent = "Bot-me is thinking…";
         render();
-        botTimer = window.setTimeout(botTurn, 450 + Math.random() * 450);
+        botStarted = performance.now();
+        // A premove that's still legal goes straight through, good idea or not. That's how premoves work.
+        const queued = premove && legal.find((m) => m.from === premove.from && m.to === premove.to && (m.promotion || "") === premove.promotion);
+        clearPremove();
+        if (queued) {
+          const color = game.turn;
+          botTimer = window.setTimeout(() => {
+            botTimer = 0;
+            if (!finished && game.turn === color) makeMove(queued);
+          }, 100);
+        } else {
+          botTimer = window.setTimeout(botTurn, 30);
+        }
       }
     }
 
+    function clearPremove() {
+      if (premoveTimer) window.clearTimeout(premoveTimer);
+      premoveTimer = 0;
+      premove = null;
+    }
+
+    // How careful bot-me is: sloppier in bullet, sloppier still when its clock is low.
+    function botStyle(color) {
+      const habit = CLOCK_HABITS[base / 1000];
+      if (!habit) return {};
+      const clockOn = game.history.length >= 2;
+      return {
+        careless: habit.careless + (clockOn && left[color] < base * 0.25 ? 0.1 : 0),
+        quick: clockOn && left[color] < 10000
+      };
+    }
+
+    // While you think, bot-me sometimes guesses your reply and lines up its answer.
+    // If it could lose the piece it just moved, it expects you to take and lines up the recapture.
+    function planPremove() {
+      premoveTimer = 0;
+      premove = null;
+      const habit = CLOCK_HABITS[base / 1000];
+      if (!habit || finished || game.turn !== human || game.history.length < 2) return;
+      const bot = human === WHITE ? BLACK : WHITE;
+      const lastTo = game.history[game.history.length - 1].move.to;
+      const cheapest = (moves) => moves.sort((a, b) => VALUE[typeOf(a.piece)] - VALUE[typeOf(b.piece)])[0];
+      const yourTake = cheapest(legal.filter((m) => m.to === lastTo));
+      const band = timeBand(base, left[bot]);
+      if (Math.random() >= (yourTake ? habit.premove.recapture[band] : habit.premove.other[band])) return;
+      const guess = yourTake || engineMove(game, legal, { quick: true, careless: 0 });
+      game.make(guess);
+      const replies = game.moves();
+      let reply = null;
+      if (replies.length) reply = (yourTake && cheapest(replies.filter((m) => m.to === lastTo))) || chooseBotMove(game, replies, bot, botStyle(bot));
+      game.undo();
+      if (reply) premove = { from: reply.from, to: reply.to, promotion: reply.promotion || "" };
+    }
+
     function makeMove(move) {
+      if (since && timeLeft(game.turn) <= 0) { flag(game.turn); return; }
+      stopClock();
       sans.push(game.san(move, legal));
       game.play(move);
       afterMove();
     }
 
+    // Bot-me picks its move straight away, then waits until it has used about as much time as David would.
     function botTurn() {
       botTimer = 0;
       if (finished || game.turn === human) return;
-      makeMove(chooseBotMove(game, legal, game.turn));
+      const color = game.turn;
+      const habit = CLOCK_HABITS[base / 1000];
+      const clockOn = Boolean(habit) && game.history.length >= 2;
+      const move = chooseBotMove(game, legal, color, botStyle(color));
+      let plan = 450 + Math.random() * 450;
+      if (clockOn) plan = thinkTime(base, left[color], Math.floor(game.history.length / 2) + 1);
+      else if (habit) plan = (base <= 60000 ? 300 : 600) + Math.random() * 500;
+      botTimer = window.setTimeout(() => {
+        botTimer = 0;
+        if (!finished && game.turn === color) makeMove(move);
+      }, Math.max(0, plan - (performance.now() - botStarted)));
     }
 
     function closePromotion() {
@@ -1100,6 +1305,8 @@
     function newGame(side) {
       if (botTimer) window.clearTimeout(botTimer);
       botTimer = 0;
+      clearPremove();
+      if (game) stopClock();
       closePromotion();
       game = new Game();
       human = side;
@@ -1107,21 +1314,40 @@
       finished = false;
       selected = -1;
       focusIndex = 52;
+      left = { w: base, b: base };
       legal = game.moves();
+      undoButton.hidden = Boolean(base);
+      timeButtons.forEach((button) => {
+        const on = Number(button.dataset.chessTime) * 1000 === base;
+        button.classList.toggle("is-current", on);
+        button.setAttribute("aria-pressed", String(on));
+      });
+      const bullet = base && base <= 60000;
       if (human === WHITE) {
         busy = false;
-        statusEl.textContent = "You’re White. Your move.";
+        statusEl.textContent = bullet ? "Bullet, my specialty. Can you out-think me and think faster? Let’s find out." : `You’re White${base ? ", 10+0" : ""}. Your move.`;
         render();
       } else {
         afterMove();
-        statusEl.textContent = "You’re Black. Bot-me moves first…";
+        statusEl.textContent = bullet ? "Bullet, my specialty. Let’s find out. Bot-me moves first…" : `You’re Black${base ? ", 10+0" : ""}. Bot-me moves first…`;
       }
     }
 
     sideButtons.forEach((button) => button.addEventListener("click", () => newGame(button.dataset.chessNew)));
+    timeButtons.forEach((button) => button.addEventListener("click", () => {
+      base = Number(button.dataset.chessTime) * 1000;
+      newGame(human);
+    }));
+
+    // The clock pauses while the tab is in the background, for both of you.
+    document.addEventListener("visibilitychange", () => {
+      if (!base || finished || !game) return;
+      if (document.hidden) stopClock();
+      else startClock();
+    });
 
     undoButton.addEventListener("click", () => {
-      if (busy || !promoEl.hidden) return;
+      if (busy || !promoEl.hidden || base) return;
       // Take back bot-me's reply and your last move.
       let undone = 0;
       while (game.history.length) {
